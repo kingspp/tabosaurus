@@ -26,7 +26,7 @@ Tabosaurus is a service worker that owns all state, plus three thin UI surfaces 
                         │                              │
    Chrome tab/window ──▶│  • single source of truth    │
    events               │  • state in chrome.storage   │──┐ chrome.storage.local
-                        │  • message-passing API       │  │  key: "yatmState"
+                        │  • message-passing API       │  │  key: "tabosaurusState"
                         │  • URL-frequency tracking     │◀─┘
                         └──────────────┬───────────────┘
                                        │ chrome.runtime.sendMessage / onMessage
@@ -42,7 +42,7 @@ Tabosaurus is a service worker that owns all state, plus three thin UI surfaces 
 
 The service worker is the **only** component that mutates state. Everything else asks it to. Key responsibilities:
 
-- **State ownership.** A single `state` object (projects, tabs, settings, window layouts, stats, URL frequency) is loaded from `chrome.storage.local` under the key `yatmState`, mutated in memory, and saved back (debounced via `schedSave`, or immediately via `commitSave`).
+- **State ownership.** A single `state` object (projects, tabs, settings, window layouts, stats, URL frequency) is loaded from `chrome.storage.local` under the key `tabosaurusState`, mutated in memory, and saved back (debounced via `schedSave`, or immediately via `commitSave`).
 - **Tab/window event listeners.** `chrome.tabs.onCreated/onUpdated/onRemoved/onMoved/onAttached/onActivated` keep `state.tabs` in sync with the live browser and record load timings.
 - **The history-vs-saved differentiator.** This is the heart of the product. When a tab closes (`onRemoved`), the entry is **kept** only if the user signalled intent (pinned, or filed into a non-Inbox project) *or* keeps returning to the URL (open frequency ≥ `settings.keepThreshold`, default 3). Otherwise it is discarded immediately so the Inbox doesn't fill with one-off browsing history. URL open-frequency is tracked in `state.urlStats`, keyed by a normalized URL (hash and trailing slash stripped) — see `normUrl`, `recordOpen`, `urlFrequency`, `isKeepWorthy`.
 - **Message API.** A single `chrome.runtime.onMessage` handler implements every command the UIs can issue (see table below).
@@ -61,7 +61,7 @@ All three surfaces follow the same pattern: on load they call `getState` and ren
 
 ## Data model
 
-Persisted under `chrome.storage.local["yatmState"]`:
+Persisted under `chrome.storage.local["tabosaurusState"]`:
 
 ```
 state = {
@@ -114,21 +114,27 @@ Every entry is `chrome.runtime.sendMessage({ type, ...args })` → `{ ok, ... }`
 | `closeSafely` | — | Snapshot every project's window layout, then close all tabs — reopen later intact. |
 | `updateSettings` | `settings` | Merge into `state.settings`. |
 | `setViewedProject` | `projectId` | Track which project the rail is viewing. |
+| `exportData` | — | Returns a versioned JSON envelope (`{ format, version, exportedAt, state }`) of the full state. |
+| `importData` | `payload, mode` | Restore from a backup. `mode` is `'replace'` (backup becomes the whole state) or `'merge'` (fold in: new projects added, tabs re-added with fresh ids, URL frequency accumulated). Imported entries have their live-tab links dropped. |
 
 ## Settings (`DEFAULT_SETTINGS`)
 
 `restoreWindowLayout` (on), `restoreWindowBounds` (on), `lazyRestore` (on), `routingMode` ('inbox'), `focusExistingTab` (on), `openSideBySide` (on), `confirmBulkClose` (on), `sidebarCollapsed` (off), `theme` ('system'), `keepThreshold` (3). New behaviors should ship behind a setting flag.
 
+## Backup & restore
+
+All data can be exported to and imported from a JSON file — the only supported way to move data between installs or across versions (there is no automatic data migration). It lives in the dashboard under **Settings → Backup & Restore**: *Export JSON* downloads a `tabosaurus-backup-<date>.json` envelope; *Import JSON* reads a file and asks whether to **Replace** (overwrite everything) or **Merge** (fold into current data). Backed by the `exportData` / `importData` handlers above.
+
 ## Install & develop
 
-See [`INSTALL.md`](INSTALL.md). In short: `chrome://extensions` → Developer mode → Load unpacked → select this `yatm/` folder. After editing code, click the reload (↻) icon on the extension card.
+See [`INSTALL.md`](INSTALL.md). In short: `chrome://extensions` → Developer mode → Load unpacked → select this `tabosaurus/` folder. After editing code, click the reload (↻) icon on the extension card.
 
 ## Tests
 
 Zero-dependency, runs on Node's built-in test runner:
 
 ```
-cd yatm
+cd tabosaurus
 npm test          # or: node --test
 ```
 

@@ -6,9 +6,13 @@ Most architecture facts deliberately live in `README.md` / `AGENTS.md` instead o
 
 ## Suggested `project` memories
 
-- **Tabosaurus is the active project; `yatm/` is its root.** The product name is "Tabosaurus"; `yatm` ("yet another tab manager") is the internal folder/codebase name. The top-level `popup.*` files are a superseded "Quick Tab Manager" prototype.
-  - *Why:* avoids an agent reviving or editing the dead prototype.
-  - *How to apply:* do all work in `yatm/`; treat root `popup.*`, root `manifest.json`, root `README.md`, and `yatm_v1.0.zip` as legacy (deletion recommended, pending owner confirmation).
+- **Tabosaurus is the active project; the git repo is rooted at `tabosaurus/`.** It was **formerly named `yatm`** ("yet another tab manager") and fully renamed on 2026-06-12 (folder, code, docs, and the `chrome.storage` key `yatmState` → `tabosaurusState`). Old git history and `.history/` still say "yatm". The prototype in the **parent folder** (`popup.*`) is a superseded "Quick Tab Manager".
+  - *Why:* avoids confusion with stale "yatm" references and avoids reviving the dead prototype.
+  - *How to apply:* do all work in `tabosaurus/`; treat the parent folder's `popup.*`, `manifest.json`, `README.md`, and `yatm_v1.0.zip` as legacy (deletion recommended, pending owner confirmation).
+
+- **No automatic data migration; JSON Export/Import is the data-portability path.** Decided 2026-06-12: rather than auto-migrating the renamed storage key, the dashboard has Export-to-JSON and Import-from-JSON (replace or merge). Existing pre-rename data was intentionally dropped (fresh start).
+  - *Why:* the owner prefers an explicit, reusable backup/restore over a one-off migration hack; fits the local-only, user-owns-their-data philosophy.
+  - *How to apply:* route any future "move/restore data" need through `exportData`/`importData`, not bespoke migrations.
 
 - **No build system and no runtime dependencies — by deliberate constraint.** Vanilla JS extension; the only `package.json` exists for the Node test runner.
   - *Why:* matches the owner's local-only/free/no-subscriptions preference; keeps the privacy story simple.
@@ -16,11 +20,11 @@ Most architecture facts deliberately live in `README.md` / `AGENTS.md` instead o
 
 - **Testing approach is a zero-touch integration harness over the real `background.js`.** Chosen on 2026-06-12 over refactoring source into a `lib/` for unit tests.
   - *Why:* the owner wanted regression protection without changing source; the harness fakes `chrome.*` and drives the real service worker.
-  - *How to apply:* add tests under `yatm/tests/` using `chrome-mock.js` + `fixtures.js`; run `npm test`; expect a test for every new state-mutating behavior.
+  - *How to apply:* add tests under `tabosaurus/tests/` using `chrome-mock.js` + `fixtures.js`; run `npm test`; expect a test for every new state-mutating behavior.
 
 ## Suggested `reference` memories
 
-- **Design rationale and locked decisions live in `tab-manager-design-brief.md`** (repo root). Engineering map is `yatm/README.md`; agent orientation is `yatm/AGENTS.md`.
+- **Design rationale and locked decisions live in `tab-manager-design-brief.md`** (repo root). Engineering map is `tabosaurus/README.md`; agent orientation is `tabosaurus/AGENTS.md`.
   - *How to apply:* consult the brief before changing product behavior (goals, non-goals, resolved decisions like Inbox-first routing and "Chrome handles suspension").
 
 ## Suggested `user` memory (confirm before saving)

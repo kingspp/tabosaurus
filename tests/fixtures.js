@@ -33,7 +33,7 @@ export function entry(over = {}) {
 }
 
 /**
- * Build a full yatmState object. `tabs` may be an array of entries (keyed by id
+ * Build a full tabosaurusState object. `tabs` may be an array of entries (keyed by id
  * automatically) or an already-keyed object. `projects` likewise accepts an
  * array of {id,name,...} (Inbox is added automatically if absent).
  */

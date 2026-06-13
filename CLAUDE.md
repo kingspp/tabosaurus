@@ -4,13 +4,13 @@ Project-specific guidance for Claude working in this repo. Read [`AGENTS.md`](AG
 
 ## What this is
 
-**Tabosaurus** — a local-only, dependency-free Manifest V3 Chrome extension that actively manages tabs around **Projects**. The shipping code is this `yatm/` folder. Product rationale: `../tab-manager-design-brief.md`. Architecture: [`README.md`](README.md).
+**Tabosaurus** — a local-only, dependency-free Manifest V3 Chrome extension that actively manages tabs around **Projects**. The shipping code is this `tabosaurus/` folder. Product rationale: `../tab-manager-design-brief.md`. Architecture: [`README.md`](README.md).
 
 ## Build / run / test
 
 - No build step, no runtime dependencies, vanilla JS.
-- Load in Chrome: `chrome://extensions` → Developer mode → Load unpacked → `yatm/`; reload (↻) after edits.
-- Test: `cd yatm && npm test` (= `node --test`, Node 18+, no install needed).
+- Load in Chrome: `chrome://extensions` → Developer mode → Load unpacked → `tabosaurus/`; reload (↻) after edits.
+- Test: `cd tabosaurus && npm test` (= `node --test`, Node 18+, no install needed).
 
 ## Non-negotiables
 

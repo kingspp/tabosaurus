@@ -1,14 +1,14 @@
-// spotlight/overlay.js — YATM Spotlight (injected content-script overlay)
+// spotlight/overlay.js — Tabosaurus Spotlight (injected content-script overlay)
 (function () {
   'use strict';
 
   // ── Toggle ────────────────────────────────────────────────────────────────────
-  const OVERLAY_ID = '__yatm_spotlight__';
+  const OVERLAY_ID = '__tabosaurus_spotlight__';
   const existing = document.getElementById(OVERLAY_ID);
   if (existing) { existing.remove(); return; }
 
   // ── State ─────────────────────────────────────────────────────────────────────
-  let yatmState       = null;
+  let tabosaurusState       = null;
   let query           = '';
   let selIdx          = 0;
   let historyDebounce = null;
@@ -366,7 +366,7 @@
     } catch { return (url || '').slice(0, 60); }
   }
 
-  function projectName(pid) { return yatmState?.projects?.[pid]?.name || ''; }
+  function projectName(pid) { return tabosaurusState?.projects?.[pid]?.name || ''; }
 
   // Returns a favicon <img> if favIconUrl is usable, else a letter-avatar <div>
   function faviconEl(favIconUrl, letter, cb, cf) {
@@ -408,8 +408,8 @@
 
   // ── Tab results ───────────────────────────────────────────────────────────────
   function getTabResults() {
-    if (!yatmState?.tabs) return [];
-    const tabs = Object.values(yatmState.tabs);
+    if (!tabosaurusState?.tabs) return [];
+    const tabs = Object.values(tabosaurusState.tabs);
     const q = query.trim().toLowerCase();
     if (!q) {
       return tabs
@@ -437,7 +437,7 @@
     list.innerHTML = '';
     tabs.forEach((tab) => {
       const isLive = tab.liveTabId !== null;
-      const proj   = yatmState?.projects?.[tab.projectId];
+      const proj   = tabosaurusState?.projects?.[tab.projectId];
       const row    = document.createElement('div');
       row.className = 'tab-row nav-row';
       row.dataset.type = 'tab';
@@ -707,7 +707,7 @@
     await sendMsg({ type: 'closeTab', tabEntryId });
     try {
       const resp = await sendMsg({ type: 'getState' });
-      yatmState = resp.state;
+      tabosaurusState = resp.state;
     } catch {}
     updateResults();
   }
@@ -747,11 +747,11 @@
   async function init() {
     try {
       const resp = await sendMsg({ type: 'getState' });
-      yatmState = resp.state;
+      tabosaurusState = resp.state;
     } catch {
-      yatmState = { projects: {}, projectOrder: [], tabs: {}, settings: {} };
+      tabosaurusState = { projects: {}, projectOrder: [], tabs: {}, settings: {} };
     }
-    applyTheme(yatmState?.settings);
+    applyTheme(tabosaurusState?.settings);
     updateResults();
 
     const input = root.getElementById('query');
@@ -785,9 +785,9 @@
 
     storageListener = (changes, area) => {
       try {
-        if (area === 'local' && changes.yatmState) {
-          yatmState = changes.yatmState.newValue;
-          applyTheme(yatmState?.settings);
+        if (area === 'local' && changes.tabosaurusState) {
+          tabosaurusState = changes.tabosaurusState.newValue;
+          applyTheme(tabosaurusState?.settings);
           updateResults();
         }
       } catch (e) {

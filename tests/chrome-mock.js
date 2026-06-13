@@ -50,9 +50,11 @@ export function installChrome({ liveTabs = [] } = {}) {
     tabsCreate:    [],
     tabsRemove:    [],
     tabsUpdate:    [],
+    tabsMove:      [],
     windowsCreate: [],
     windowsUpdate: [],
     windowsGet:    [],
+    windowsGetAll: [],
     executeScript: [],
     historyDelete: [],
   };
@@ -235,7 +237,7 @@ export async function getState(mock) {
  */
 export async function boot({ fixture = null, liveTabs = [] } = {}) {
   const mock = installChrome({ liveTabs });
-  if (fixture) mock.store.yatmState = JSON.parse(JSON.stringify(fixture));
+  if (fixture) mock.store.tabosaurusState = JSON.parse(JSON.stringify(fixture));
   await importBackground();
   await getState(mock); // force loadState()
   return mock;

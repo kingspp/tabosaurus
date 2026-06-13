@@ -1,4 +1,4 @@
-// sidebar.js — YATM Sidebar Panel
+// sidebar.js — Tabosaurus Sidebar Panel
 'use strict';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -33,8 +33,8 @@ async function init() {
 
 // Re-render whenever background saves new state to storage
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && changes.yatmState) {
-    state = changes.yatmState.newValue;
+  if (area === 'local' && changes.tabosaurusState) {
+    state = changes.tabosaurusState.newValue;
     applyTheme();
     render();
   }
@@ -68,7 +68,7 @@ function buildList() {
   const header = el('div', { class: 'header' }, [
     el('div', { class: 'logo' }, [
       el('div', { class: 'logo-mark' }),
-      el('span', { class: 'logo-name' }, 'YATM'),
+      el('span', { class: 'logo-name' }, 'Tabosaurus'),
     ]),
     btn('btn-icon', '+', newProjectModal, 'New project'),
   ]);

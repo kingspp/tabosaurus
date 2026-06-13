@@ -3,7 +3,7 @@
 Zero-dependency regression tests for `background.js`, run on Node's built-in test runner.
 
 ```
-cd yatm
+cd tabosaurus
 npm test                              # run everything
 node --test tests/lifecycle.test.js   # run one file
 ```
@@ -20,7 +20,7 @@ Requires Node 18+ (developed on 22). No `npm install` — there are no dependenc
 
 - `installChrome()` builds an in-memory fake of the subset of `chrome.*` that `background.js` uses (storage, tabs, windows, runtime, commands, etc.), installs it on `globalThis.chrome`, and captures every listener `background.js` registers plus every side-effecting call.
 - `importBackground()` imports a **fresh copy** of `background.js` per call (cache-busted URL), so module-level state doesn't leak between tests. This only works because `package.json` marks the folder `"type": "module"`.
-- `boot({ fixture, liveTabs })` is the usual entry point: install chrome, optionally seed `chrome.storage.local["yatmState"]` with a fixture, import the background, and force `loadState()`. Returns the mock handle.
+- `boot({ fixture, liveTabs })` is the usual entry point: install chrome, optionally seed `chrome.storage.local["tabosaurusState"]` with a fixture, import the background, and force `loadState()`. Returns the mock handle.
 - `send(mock, msg)` calls the background's `onMessage` handler and resolves with its `sendResponse` value — i.e. `chrome.runtime.sendMessage`.
 - `getState(mock)` is `send(mock, { type: 'getState' })` unwrapped.
 - `fire(mock, 'onCreated'|'onRemoved'|'onUpdated'|..., ...args)` invokes the captured tab-event listeners the way Chrome would.
@@ -28,7 +28,7 @@ Requires Node 18+ (developed on 22). No `npm install` — there are no dependenc
 `fixtures.js` builds state to seed:
 
 - `entry(overrides)` — one `TabEntry` with sensible defaults. Pass `liveTabId` to mark it open.
-- `state({ tabs, projects, settings, urlStats, windowLayouts, migratedHistorySplit, ... })` — a full `yatmState`. `tabs`/`projects` accept arrays; Inbox is added automatically.
+- `state({ tabs, projects, settings, urlStats, windowLayouts, migratedHistorySplit, ... })` — a full `tabosaurusState`. `tabs`/`projects` accept arrays; Inbox is added automatically.
 
 ## Inspecting side effects
 
@@ -42,7 +42,7 @@ mock.calls.windowsCreate  // windows opened (restore / side-by-side)
 mock.calls.windowsGet     // window-bounds reads (closeSafely)
 ```
 
-`mock.store.yatmState` is the persisted storage backing, but prefer asserting via `getState(mock)` (in-memory truth) to avoid races with the debounced `schedSave` timer.
+`mock.store.tabosaurusState` is the persisted storage backing, but prefer asserting via `getState(mock)` (in-memory truth) to avoid races with the debounced `schedSave` timer.
 
 ## Adding a test
 
@@ -75,6 +75,7 @@ Guidelines: assert both resulting **state** and **side effects**; make sure the 
 | `projects.test.js` | Project CRUD, reorder, delete-reassigns-to-Inbox, Inbox-can't-be-deleted, `assignTabs`. |
 | `tab-actions.test.js` | `focusTab` (live vs reopen), `closeTab`, `bulkCloseTabs`, `removeTabEntries`. |
 | `sessions.test.js` | `closeSafely` layout snapshot, `restoreProject` (lazy / layout / no-op). |
+| `export-import.test.js` | `exportData` envelope, `importData` replace + merge, live-link detach, invalid-payload rejection, round-trip. |
 | `migration-settings.test.js` | `migrateHistorySplit`, `updateSettings`, Inbox load invariant. |
 
 ## Not covered (yet)

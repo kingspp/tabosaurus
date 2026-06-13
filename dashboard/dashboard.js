@@ -1,4 +1,4 @@
-// dashboard.js — YATM Full-page Dashboard
+// dashboard.js — Tabosaurus Full-page Dashboard
 'use strict';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -42,8 +42,8 @@ async function init() {
 }
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && changes.yatmState) {
-    state = changes.yatmState.newValue;
+  if (area === 'local' && changes.tabosaurusState) {
+    state = changes.tabosaurusState.newValue;
     applyTheme();
     render();
   }
@@ -1193,9 +1193,17 @@ function renderLayoutsView() {
 
 const CHANGELOG = [
   {
-    version: '0.2.0',
+    version: '0.3.0',
     date: 'Jun 2026',
     tag: 'Latest',
+    items: [
+      'Backup & Restore — export all data as JSON and import it back (replace or merge)',
+      'Renamed internally from YATM to Tabosaurus',
+    ],
+  },
+  {
+    version: '0.2.0',
+    date: 'Jun 2026',
     items: [
       'Dashboard redesign — extension icon now opens the full dashboard directly',
       'Group By tabs by None, Name, Kind, Domain, or Date',
@@ -1249,9 +1257,16 @@ const SETTINGS_SPEC = [
 function renderSettingsView() {
   const view = document.getElementById('settings-view');
   view.innerHTML = '';
+
+  const layout = document.createElement('div');
+  layout.className = 'settings-layout';
+
+  // ── Left column: settings + backup ──────────────────────────────────────────
+  const main = document.createElement('div');
+  main.className = 'settings-main';
+
   const card = document.createElement('div');
   card.className = 'settings-card';
-
   for (const group of SETTINGS_SPEC) {
     const grpEl = document.createElement('div');
     grpEl.className = 'settings-group';
@@ -1270,19 +1285,73 @@ function renderSettingsView() {
   footer.style.fontFamily = 'var(--mono)';
   footer.textContent = 'All settings stored in chrome.storage.local · never leaves this machine';
   card.appendChild(footer);
-  view.appendChild(card);
+  main.appendChild(card);
 
-  // ── Changelog card ────────────────────────────────────────────────────────
+  const dataTitle = document.createElement('div');
+  dataTitle.className = 'settings-side-title';
+  dataTitle.style.paddingTop = '12px';
+  dataTitle.textContent = 'Backup & Restore';
+  main.appendChild(dataTitle);
+  main.appendChild(buildDataCard());
+
+  // ── Right column: changelog ─────────────────────────────────────────────────
+  const side = document.createElement('div');
+  side.className = 'settings-side';
   const clTitle = document.createElement('div');
-  clTitle.style.cssText = 'font:500 10px var(--mono);letter-spacing:0.14em;text-transform:uppercase;color:var(--text-muted);padding:20px 0 8px;';
+  clTitle.className = 'settings-side-title';
   clTitle.textContent = 'Changelog';
-  view.appendChild(clTitle);
+  side.appendChild(clTitle);
+  side.appendChild(buildChangelogNav());
 
-  const clCard = document.createElement('div');
-  clCard.className = 'settings-card';
+  layout.appendChild(main);
+  layout.appendChild(side);
+  view.appendChild(layout);
+}
+
+// Compact, clickable list of versions — opens the full changelog in a modal.
+function buildChangelogNav() {
+  const card = document.createElement('div');
+  card.className = 'settings-card changelog-nav';
+  for (const entry of CHANGELOG) {
+    const item = document.createElement('button');
+    item.className = 'changelog-nav-item';
+    item.innerHTML = `
+      <span class="changelog-version">v${entry.version}</span>
+      ${entry.tag ? `<span class="changelog-tag">${entry.tag}</span>` : ''}
+      <span class="changelog-date">${entry.date}</span>`;
+    item.addEventListener('click', () => openChangelogModal(entry.version));
+    card.appendChild(item);
+  }
+  return card;
+}
+
+// Full changelog in a modal, scrolled to (and highlighting) the clicked version.
+function openChangelogModal(focusVersion) {
+  const backdrop = document.createElement('div');
+  backdrop.className = 'cl-modal-backdrop';
+
+  const box = document.createElement('div');
+  box.className = 'cl-modal';
+
+  const header = document.createElement('div');
+  header.className = 'cl-modal-header';
+  const hTitle = document.createElement('span');
+  hTitle.textContent = 'Changelog';
+  const close = document.createElement('button');
+  close.className = 'cl-modal-close';
+  close.textContent = '✕';
+  close.setAttribute('aria-label', 'Close');
+  header.appendChild(hTitle);
+  header.appendChild(close);
+  box.appendChild(header);
+
+  const body = document.createElement('div');
+  body.className = 'cl-modal-body';
+  let focusEl = null;
   for (const entry of CHANGELOG) {
     const el = document.createElement('div');
     el.className = 'changelog-entry';
+    if (entry.version === focusVersion) el.classList.add('focused');
     const vrow = document.createElement('div');
     vrow.className = 'changelog-version-row';
     vrow.innerHTML = `
@@ -1298,9 +1367,20 @@ function renderSettingsView() {
     }
     el.appendChild(vrow);
     el.appendChild(ul);
-    clCard.appendChild(el);
+    body.appendChild(el);
+    if (entry.version === focusVersion) focusEl = el;
   }
-  view.appendChild(clCard);
+  box.appendChild(body);
+  backdrop.appendChild(box);
+
+  const dismiss = () => { backdrop.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = (ev) => { if (ev.key === 'Escape') dismiss(); };
+  close.addEventListener('click', dismiss);
+  backdrop.addEventListener('click', (ev) => { if (ev.target === backdrop) dismiss(); });
+  document.addEventListener('keydown', onKey);
+
+  document.body.appendChild(backdrop);
+  if (focusEl) focusEl.scrollIntoView({ block: 'nearest' });
 }
 
 function buildSettingRow(item) {
@@ -1344,6 +1424,151 @@ function buildSettingRow(item) {
     row.appendChild(seg);
   }
   return row;
+}
+
+// ─── Backup & Restore (JSON export / import) ───────────────────────────────────
+
+function buildDataCard() {
+  const card = document.createElement('div');
+  card.className = 'settings-card';
+
+  const grp = document.createElement('div');
+  grp.className = 'settings-group';
+
+  // Export row
+  const exportRow = document.createElement('div');
+  exportRow.className = 'settings-row';
+  const exText = document.createElement('div');
+  exText.className = 'settings-text';
+  exText.innerHTML = `<div class="settings-label">Export data</div>
+    <div class="settings-desc">Download all projects, tabs, layouts and settings as a JSON file.</div>`;
+  const exBtn = document.createElement('button');
+  exBtn.className = 'bulk-btn';
+  exBtn.textContent = '↓ Export JSON';
+  exBtn.addEventListener('click', exportData);
+  exportRow.appendChild(exText);
+  exportRow.appendChild(exBtn);
+  grp.appendChild(exportRow);
+
+  // Import row
+  const importRow = document.createElement('div');
+  importRow.className = 'settings-row';
+  const imText = document.createElement('div');
+  imText.className = 'settings-text';
+  imText.innerHTML = `<div class="settings-label">Import data</div>
+    <div class="settings-desc">Load a JSON backup. You'll choose whether to replace everything or merge it in.</div>`;
+  const imBtn = document.createElement('button');
+  imBtn.className = 'bulk-btn';
+  imBtn.textContent = '↑ Import JSON';
+  const fileInput = document.createElement('input');
+  fileInput.type = 'file';
+  fileInput.accept = 'application/json,.json';
+  fileInput.style.display = 'none';
+  fileInput.addEventListener('change', onImportFileChosen);
+  imBtn.addEventListener('click', () => fileInput.click());
+  importRow.appendChild(imText);
+  importRow.appendChild(imBtn);
+  importRow.appendChild(fileInput);
+  grp.appendChild(importRow);
+
+  card.appendChild(grp);
+
+  const note = document.createElement('div');
+  note.className = 'settings-group';
+  note.style.cssText = 'color:var(--text-muted);font-size:11px;font-family:var(--mono);';
+  note.textContent = 'Backups stay on your machine. Keep one before big cleanups or browser changes.';
+  card.appendChild(note);
+
+  return card;
+}
+
+async function exportData() {
+  const resp = await chrome.runtime.sendMessage({ type: 'exportData' });
+  if (!resp?.ok) { alert('Export failed.'); return; }
+  const json = JSON.stringify(resp.payload, null, 2);
+  const blob = new Blob([json], { type: 'application/json' });
+  const url  = URL.createObjectURL(blob);
+  const stamp = new Date().toISOString().slice(0, 10);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `tabosaurus-backup-${stamp}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function onImportFileChosen(e) {
+  const file = e.target.files?.[0];
+  e.target.value = ''; // allow re-selecting the same file later
+  if (!file) return;
+
+  let payload;
+  try {
+    payload = JSON.parse(await file.text());
+  } catch {
+    alert('That file isn’t valid JSON.');
+    return;
+  }
+
+  const mode = await askImportMode(payload);
+  if (!mode) return; // cancelled
+
+  const resp = await chrome.runtime.sendMessage({ type: 'importData', mode, payload });
+  if (!resp?.ok) {
+    alert(resp?.error || 'Import failed.');
+    return;
+  }
+  // State updates flow back via chrome.storage.onChanged → render().
+}
+
+// Modal asking the user to Replace or Merge. Resolves to 'replace' | 'merge' | null.
+function askImportMode(payload) {
+  return new Promise((resolve) => {
+    const projects = Object.keys(payload?.state?.projects || payload?.projects || {}).length;
+    const tabs     = Object.keys(payload?.state?.tabs || payload?.tabs || {}).length;
+
+    const backdrop = document.createElement('div');
+    backdrop.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center;z-index:9999;';
+
+    const box = document.createElement('div');
+    box.style.cssText = 'background:var(--card);border:1px solid var(--border);border-radius:14px;padding:22px;max-width:380px;width:90%;box-shadow:0 18px 50px rgba(0,0,0,0.45);font-family:var(--font);color:var(--text);';
+    box.innerHTML = `
+      <div style="font:600 15px var(--font);margin-bottom:6px;">Import backup</div>
+      <div style="color:var(--text-sub);font-size:13px;line-height:1.5;margin-bottom:18px;">
+        This file has <b>${projects}</b> project(s) and <b>${tabs}</b> tab(s).
+        <b>Replace</b> overwrites everything you have now. <b>Merge</b> adds it to your current data.
+      </div>`;
+
+    const btns = document.createElement('div');
+    btns.style.cssText = 'display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;';
+    const finish = (val) => { backdrop.remove(); document.removeEventListener('keydown', onKey); resolve(val); };
+
+    const cancel = document.createElement('button');
+    cancel.className = 'bulk-btn';
+    cancel.textContent = 'Cancel';
+    cancel.addEventListener('click', () => finish(null));
+
+    const merge = document.createElement('button');
+    merge.className = 'bulk-btn';
+    merge.textContent = 'Merge';
+    merge.addEventListener('click', () => finish('merge'));
+
+    const replace = document.createElement('button');
+    replace.className = 'bulk-btn danger';
+    replace.textContent = 'Replace all';
+    replace.addEventListener('click', () => finish('replace'));
+
+    btns.appendChild(cancel);
+    btns.appendChild(merge);
+    btns.appendChild(replace);
+    box.appendChild(btns);
+    backdrop.appendChild(box);
+    backdrop.addEventListener('click', (ev) => { if (ev.target === backdrop) finish(null); });
+    const onKey = (ev) => { if (ev.key === 'Escape') finish(null); };
+    document.addEventListener('keydown', onKey);
+    document.body.appendChild(backdrop);
+  });
 }
 
 // ─── Status bar ───────────────────────────────────────────────────────────────

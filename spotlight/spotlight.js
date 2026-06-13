@@ -1,9 +1,9 @@
-// spotlight.js — YATM Spotlight Search (popup fallback)
+// spotlight.js — Tabosaurus Spotlight Search (popup fallback)
 'use strict';
 
 // ─── State ────────────────────────────────────────────────────────────────────
 
-let yatmState       = null;
+let tabosaurusState       = null;
 let query           = '';
 let selIdx          = 0;
 let historyDebounce = null;
@@ -30,12 +30,12 @@ function applyTheme(settings) {
 async function init() {
   try {
     const resp = await chrome.runtime.sendMessage({ type: 'getState' });
-    yatmState = resp.state;
+    tabosaurusState = resp.state;
   } catch (e) {
-    yatmState = { projects: {}, projectOrder: [], tabs: {}, settings: {} };
+    tabosaurusState = { projects: {}, projectOrder: [], tabs: {}, settings: {} };
   }
 
-  applyTheme(yatmState?.settings);
+  applyTheme(tabosaurusState?.settings);
   updateResults();
 
   const input = document.getElementById('query');
@@ -59,9 +59,9 @@ async function init() {
   });
 
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && changes.yatmState) {
-      yatmState = changes.yatmState.newValue;
-      applyTheme(yatmState?.settings);
+    if (area === 'local' && changes.tabosaurusState) {
+      tabosaurusState = changes.tabosaurusState.newValue;
+      applyTheme(tabosaurusState?.settings);
       updateResults();
     }
   });
@@ -86,8 +86,8 @@ function scrollSelIntoView() {
 // ─── Tab results ──────────────────────────────────────────────────────────────
 
 function getTabResults() {
-  if (!yatmState?.tabs) return [];
-  const tabs = Object.values(yatmState.tabs);
+  if (!tabosaurusState?.tabs) return [];
+  const tabs = Object.values(tabosaurusState.tabs);
   const q = query.trim().toLowerCase();
   if (!q) {
     // Show ALL active (open) tabs, preserving the existing order — no 10-item cap.
@@ -106,7 +106,7 @@ function getTabResults() {
   return scored.sort((a, b) => a.score - b.score).slice(0, 12).map(s => s.tab);
 }
 
-function projectName(pid) { return yatmState?.projects?.[pid]?.name || ''; }
+function projectName(pid) { return tabosaurusState?.projects?.[pid]?.name || ''; }
 
 function makeFaviconEl(favIconUrl, letter, cb, cf) {
   const wrap = document.createElement('div');
@@ -136,7 +136,7 @@ function renderTabResults(tabs) {
 
   tabs.forEach(tab => {
     const isLive = tab.liveTabId !== null;
-    const proj   = yatmState.projects[tab.projectId];
+    const proj   = tabosaurusState.projects[tab.projectId];
     const row    = document.createElement('div');
     row.className    = 'tab-row nav-row';
     row.dataset.type = 'tab';

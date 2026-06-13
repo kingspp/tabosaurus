@@ -1,4 +1,4 @@
-// background.js — YATM Service Worker (Manifest V3)
+// background.js — Tabosaurus Service Worker (Manifest V3)
 'use strict';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -50,9 +50,9 @@ function uid() {
 // ─── Persistence ──────────────────────────────────────────────────────────────
 
 async function loadState() {
-  const { yatmState } = await chrome.storage.local.get('yatmState');
-  if (yatmState && yatmState.projects) {
-    state = yatmState;
+  const { tabosaurusState } = await chrome.storage.local.get('tabosaurusState');
+  if (tabosaurusState && tabosaurusState.projects) {
+    state = tabosaurusState;
     // Ensure Inbox always exists
     if (!state.projects['inbox']) {
       state.projects['inbox'] = makeInbox();
@@ -124,6 +124,94 @@ function freshState() {
   };
 }
 
+// ─── Export / Import (JSON backup & restore) ───────────────────────────────────
+
+const EXPORT_FORMAT = 'tabosaurus-export';
+
+// Wrap the current state in a versioned envelope so imports can be validated.
+function buildExport() {
+  return {
+    format:     EXPORT_FORMAT,
+    version:    chrome.runtime.getManifest().version,
+    exportedAt: new Date().toISOString(),
+    state,
+  };
+}
+
+// Accept either a full export envelope or a bare state object; return the state
+// or null if it doesn't look like Tabosaurus data.
+function extractImportedState(payload) {
+  const s = payload && payload.state ? payload.state : payload;
+  if (!s || typeof s !== 'object' || !s.projects || typeof s.projects !== 'object') return null;
+  return s;
+}
+
+// Normalize imported state into a complete, internally-consistent shape:
+// guarantee Inbox, fill defaults, and detach live-tab links (the Chrome tab ids
+// belonged to another session and mean nothing here).
+function sanitizeImported(s) {
+  const projects = { ...(s.projects || {}) };
+  let projectOrder = Array.isArray(s.projectOrder) ? s.projectOrder.filter(id => projects[id]) : Object.keys(projects);
+  if (!projects['inbox']) projects['inbox'] = makeInbox();
+  if (!projectOrder.includes('inbox')) projectOrder = ['inbox', ...projectOrder];
+
+  const tabs = {};
+  for (const [id, t] of Object.entries(s.tabs || {})) {
+    tabs[id] = { ...t, liveTabId: null, liveWindowId: null };
+  }
+
+  return {
+    projects,
+    projectOrder,
+    tabs,
+    windowLayouts: s.windowLayouts || {},
+    viewedProjectId: projects[s.viewedProjectId] ? s.viewedProjectId : 'inbox',
+    settings: { ...DEFAULT_SETTINGS, ...(s.settings || {}) },
+    stats: s.stats || { totalMerged: 0, mergeEvents: [] },
+    urlStats: s.urlStats || {},
+    migratedHistorySplit: true,
+  };
+}
+
+// Replace: the backup becomes the entire state.
+function replaceImport(incoming) {
+  state = sanitizeImported(incoming);
+}
+
+// Merge: fold the backup into the current state without clobbering it.
+// New projects are added (existing ids kept as-is); imported tabs are added as
+// fresh entries (ids regenerated to avoid collisions); URL frequency accumulates.
+function mergeImport(incoming) {
+  const inc = sanitizeImported(incoming);
+
+  for (const [id, p] of Object.entries(inc.projects)) {
+    if (id === 'inbox') continue;
+    if (!state.projects[id]) {
+      state.projects[id] = p;
+      if (!state.projectOrder.includes(id)) state.projectOrder.push(id);
+    }
+  }
+
+  for (const t of Object.values(inc.tabs)) {
+    const newId = uid();
+    const projectId = state.projects[t.projectId] ? t.projectId : 'inbox';
+    state.tabs[newId] = {
+      ...t, id: newId, projectId,
+      liveTabId: null, liveWindowId: null,
+      order: Object.keys(state.tabs).length,
+    };
+  }
+
+  for (const [k, s] of Object.entries(inc.urlStats)) {
+    const cur = state.urlStats[k] || { count: 0, lastOpenedAt: 0 };
+    cur.count += s.count || 0;
+    cur.lastOpenedAt = Math.max(cur.lastOpenedAt, s.lastOpenedAt || 0);
+    state.urlStats[k] = cur;
+  }
+  // Window layouts are intentionally not merged: imported layouts reference the
+  // backup's tab ids, which were regenerated above, so they can't be resolved.
+}
+
 function makeInbox() {
   return { id: 'inbox', name: 'Inbox', color: '#8b8d98', createdAt: Date.now(), lastActiveAt: Date.now() };
 }
@@ -135,7 +223,7 @@ function schedSave() {
 
 async function commitSave() {
   clearTimeout(saveTimer);
-  await chrome.storage.local.set({ yatmState: state });
+  await chrome.storage.local.set({ tabosaurusState: state });
 }
 
 // ─── Tab utilities ────────────────────────────────────────────────────────────
@@ -777,6 +865,39 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         break;
       }
 
+      // Gather every open tab from all normal windows into a single window.
+      // Explicit, user-invoked (the manager never reorganizes windows on its own).
+      case 'mergeWindows': {
+        const wins = await chrome.windows.getAll({ populate: true });
+        const normals = wins.filter(w => w.type === 'normal' && Array.isArray(w.tabs));
+        if (normals.length <= 1) {
+          sendResponse({ ok: true, merged: 0, windows: normals.length });
+          break;
+        }
+        // Target = the window with the most tabs, so we move the fewest tabs.
+        let target = normals[0];
+        for (const w of normals) if (w.tabs.length > target.tabs.length) target = w;
+
+        const toMove = [];
+        for (const w of normals) {
+          if (w.id === target.id) continue;
+          for (const t of w.tabs) toMove.push(t.id);   // preserves per-window order
+        }
+        if (toMove.length) {
+          try { await chrome.tabs.move(toMove, { windowId: target.id, index: -1 }); } catch (e) {
+            console.warn('[Tabosaurus] mergeWindows move failed:', e.message);
+          }
+          for (const id of toMove) {
+            const entry = findEntryByLiveId(id);
+            if (entry) entry.liveWindowId = target.id;
+          }
+          try { await chrome.windows.update(target.id, { focused: true }); } catch {}
+          schedSave();
+        }
+        sendResponse({ ok: true, merged: toMove.length, windowId: target.id, windows: normals.length });
+        break;
+      }
+
       // ── Project restore ───────────────────────────────────────────────────
       case 'restoreProject': {
         const { projectId } = msg;
@@ -871,6 +992,29 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         break;
       }
 
+      // ── Export / Import (JSON backup & restore) ─────────────────────────────
+      case 'exportData': {
+        sendResponse({ ok: true, payload: buildExport() });
+        break;
+      }
+
+      case 'importData': {
+        const incoming = extractImportedState(msg.payload);
+        if (!incoming) {
+          sendResponse({ ok: false, error: 'Not a valid Tabosaurus backup file.' });
+          break;
+        }
+        const mode = msg.mode === 'merge' ? 'merge' : 'replace';
+        if (mode === 'merge') mergeImport(incoming);
+        else                  replaceImport(incoming);
+        await commitSave();
+        // Re-register tabs that are actually open right now so the live view is
+        // accurate after the import.
+        await syncLiveTabs();
+        sendResponse({ ok: true, mode, projects: Object.keys(state.projects).length, tabs: Object.keys(state.tabs).length });
+        break;
+      }
+
       // ── View tracking ─────────────────────────────────────────────────────
       case 'setViewedProject': {
         state.viewedProjectId = msg.projectId;
@@ -887,7 +1031,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         sendResponse({ ok: false, error: `Unknown message: ${msg.type}` });
     }
   })().catch(e => {
-    console.error('[YATM background error]', e);
+    console.error('[Tabosaurus background error]', e);
     sendResponse({ ok: false, error: e.message });
   });
   return true; // keep message channel open for async responses

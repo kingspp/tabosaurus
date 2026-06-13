@@ -6,13 +6,14 @@ This file is for any agent (Opus, Sonnet, Haiku, or other) picking up work on th
 
 **Tabosaurus** — a local-only Manifest V3 Chrome extension that actively manages open tabs around the concept of a **Project**. It is NOT a bookmark/session-archive tool. Full design rationale: `tab-manager-design-brief.md`. Engineering map: `README.md`.
 
-The real, active codebase is this **`yatm/`** folder. (`yatm` = "yet another tab manager", the internal name; the product name is Tabosaurus.)
+The real, active codebase is this **`tabosaurus/`** folder, which is the git repository root. (The project was formerly named **`yatm`** — "yet another tab manager" — so you'll still see that name in older git history and in `.history/`. It has been fully renamed to Tabosaurus, including the `chrome.storage` key.)
 
 ## The 60-second mental model
 
-- `background.js` (service worker) is the **single source of truth**. It owns all state, persists it to `chrome.storage.local["yatmState"]`, and exposes a message API. If you're changing behavior, you're almost always changing `background.js`.
+- `background.js` (service worker) is the **single source of truth**. It owns all state, persists it to `chrome.storage.local["tabosaurusState"]`, and exposes a message API. If you're changing behavior, you're almost always changing `background.js`.
 - The three UI folders (`sidebar/`, `dashboard/`, `spotlight/`) are **thin clients**. They `getState`, render, listen for `chrome.storage.onChanged`, and send messages. They never write storage directly.
 - The defining feature is the **history-vs-saved differentiator** in `background.js`: a closed Inbox tab is discarded as transient history unless the user signalled intent (filed into a project / pinned) or keeps reopening it (frequency ≥ `keepThreshold`, default 3). Don't regress this — `tests/lifecycle.test.js` guards it.
+- Users own their data via **Export/Import JSON** (`exportData` / `importData` handlers, surfaced in the dashboard Settings → "Backup & Restore"). Import offers **replace** or **merge**. There is intentionally **no** automatic cross-version data migration — JSON backup is the supported path.
 
 ## Setup, run, test
 
@@ -20,8 +21,8 @@ There is **no build step** and **no runtime dependencies**. Vanilla JS only.
 
 | Task | Command / steps |
 |---|---|
-| Run the extension | `chrome://extensions` → enable Developer mode → "Load unpacked" → select `yatm/`. After edits, click reload (↻) on the card. |
-| Run tests | `cd yatm && npm test` (equivalently `node --test`). Requires Node 18+ (developed on Node 22). No `npm install` needed. |
+| Run the extension | `chrome://extensions` → enable Developer mode → "Load unpacked" → select `tabosaurus/`. After edits, click reload (↻) on the card. |
+| Run tests | `cd tabosaurus && npm test` (equivalently `node --test`). Requires Node 18+ (developed on Node 22). No `npm install` needed. |
 | Run one test file | `node --test tests/lifecycle.test.js` |
 
 The `package.json` exists ONLY to (a) mark the folder as ES modules so the test harness can re-import `background.js` per test, and (b) provide `npm test`. Chrome ignores it. Do not add runtime dependencies.
@@ -50,11 +51,11 @@ This is expected, not optional:
 3. Run `npm test` and confirm green before declaring done. If you fixed a bug, first add a test that fails on the old behavior, then fix it.
 4. Sanity-check that your test isn't vacuous: it should fail if you temporarily break the code it covers.
 
-Map of test files: `lifecycle` (tab create/close, keep-vs-discard, frequency), `duplicates` (dedupe), `projects` (CRUD + Inbox invariants), `tab-actions` (focus/close/bulk/remove), `sessions` (closeSafely + restore), `migration-settings` (one-time migration, settings, load invariants).
+Map of test files: `lifecycle` (tab create/close, keep-vs-discard, frequency), `duplicates` (dedupe), `projects` (CRUD + Inbox invariants), `tab-actions` (focus/close/bulk/remove), `sessions` (closeSafely + restore), `export-import` (JSON backup/restore, replace + merge), `migration-settings` (history-split migration, settings, load invariants).
 
 ## Legacy files — recommend deleting
 
-The repository root (one level **above** `yatm/`) contains an older prototype called **"Quick Tab Manager"**: `popup.html`, `popup.css`, `popup.js`, the root `manifest.json`, the root `README.md`, and `yatm_v1.0.zip`. These are **superseded** by `yatm/` and are not part of the shipping extension. Agents should ignore them, and we recommend deleting them to avoid confusion (the design brief `tab-manager-design-brief.md` is worth keeping). Confirm with the owner before deleting.
+This git repo is rooted at `tabosaurus/`. Its **parent folder** (outside the repo) holds an older prototype called **"Quick Tab Manager"**: `popup.html`, `popup.css`, `popup.js`, a root `manifest.json`, a root `README.md`, and `yatm_v1.0.zip`. These are **superseded** by `tabosaurus/` and are not part of the shipping extension. Agents should ignore them, and we recommend deleting them to avoid confusion (the design brief `tab-manager-design-brief.md` is worth keeping). Confirm with the owner before deleting.
 
 ## Gotchas
 
