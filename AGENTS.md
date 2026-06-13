@@ -1,0 +1,64 @@
+# AGENTS.md — orientation for AI agents working on Tabosaurus
+
+This file is for any agent (Opus, Sonnet, Haiku, or other) picking up work on this project. Read it before you touch code. It assumes nothing about prior sessions.
+
+## What this project is
+
+**Tabosaurus** — a local-only Manifest V3 Chrome extension that actively manages open tabs around the concept of a **Project**. It is NOT a bookmark/session-archive tool. Full design rationale: `tab-manager-design-brief.md`. Engineering map: `README.md`.
+
+The real, active codebase is this **`yatm/`** folder. (`yatm` = "yet another tab manager", the internal name; the product name is Tabosaurus.)
+
+## The 60-second mental model
+
+- `background.js` (service worker) is the **single source of truth**. It owns all state, persists it to `chrome.storage.local["yatmState"]`, and exposes a message API. If you're changing behavior, you're almost always changing `background.js`.
+- The three UI folders (`sidebar/`, `dashboard/`, `spotlight/`) are **thin clients**. They `getState`, render, listen for `chrome.storage.onChanged`, and send messages. They never write storage directly.
+- The defining feature is the **history-vs-saved differentiator** in `background.js`: a closed Inbox tab is discarded as transient history unless the user signalled intent (filed into a project / pinned) or keeps reopening it (frequency ≥ `keepThreshold`, default 3). Don't regress this — `tests/lifecycle.test.js` guards it.
+
+## Setup, run, test
+
+There is **no build step** and **no runtime dependencies**. Vanilla JS only.
+
+| Task | Command / steps |
+|---|---|
+| Run the extension | `chrome://extensions` → enable Developer mode → "Load unpacked" → select `yatm/`. After edits, click reload (↻) on the card. |
+| Run tests | `cd yatm && npm test` (equivalently `node --test`). Requires Node 18+ (developed on Node 22). No `npm install` needed. |
+| Run one test file | `node --test tests/lifecycle.test.js` |
+
+The `package.json` exists ONLY to (a) mark the folder as ES modules so the test harness can re-import `background.js` per test, and (b) provide `npm test`. Chrome ignores it. Do not add runtime dependencies.
+
+## How the tests work (important)
+
+The suite is a **zero-touch integration harness**: it installs an in-memory fake of the `chrome.*` API onto `globalThis`, imports the *real, unmodified* `background.js`, and drives it by sending real messages and firing real tab events — then asserts on resulting state and recorded side effects (which tabs got closed, which windows got created). There are no mocks of our own logic, so a passing test means the real handler behaves.
+
+See `tests/README.md` for the harness API (`boot`, `send`, `getState`, `fire`, `entry`, `state`).
+
+## Conventions
+
+- **Plain ES syntax, no framework, no bundler.** Keep it that way. New UI = a plain HTML page + its own CSS/JS, or additions to an existing surface.
+- **All state mutation goes through `background.js`.** A UI must never write `chrome.storage` directly — add a message handler instead.
+- **New opinionated behavior ships behind a setting** in `DEFAULT_SETTINGS`, defaulting to the current behavior.
+- **Privacy is a hard rule.** Never add code that sends tab URLs/titles/content off the machine. Never request page-content access beyond existing permissions without a very good reason. Read tab *metadata* only.
+- **Defer to Chrome** for tab suspension (Memory Saver) and avoid native tab groups.
+- **Theme everything** via the existing CSS variables; support light + dark.
+
+## When you add or change a feature — add a test
+
+This is expected, not optional:
+
+1. If you add or modify a **message handler** in `background.js`, add/extend a test in the matching `tests/*.test.js` file (or create one). Assert both the resulting `state` (via `getState`) and any Chrome side effects (via `mock.calls`).
+2. If you change **tab-lifecycle / keep-worthy / dedupe / migration** logic, the test is mandatory — these are the highest-risk areas.
+3. Run `npm test` and confirm green before declaring done. If you fixed a bug, first add a test that fails on the old behavior, then fix it.
+4. Sanity-check that your test isn't vacuous: it should fail if you temporarily break the code it covers.
+
+Map of test files: `lifecycle` (tab create/close, keep-vs-discard, frequency), `duplicates` (dedupe), `projects` (CRUD + Inbox invariants), `tab-actions` (focus/close/bulk/remove), `sessions` (closeSafely + restore), `migration-settings` (one-time migration, settings, load invariants).
+
+## Legacy files — recommend deleting
+
+The repository root (one level **above** `yatm/`) contains an older prototype called **"Quick Tab Manager"**: `popup.html`, `popup.css`, `popup.js`, the root `manifest.json`, the root `README.md`, and `yatm_v1.0.zip`. These are **superseded** by `yatm/` and are not part of the shipping extension. Agents should ignore them, and we recommend deleting them to avoid confusion (the design brief `tab-manager-design-brief.md` is worth keeping). Confirm with the owner before deleting.
+
+## Gotchas
+
+- The service worker can be evicted; it lazy-loads state (`if (!state) await loadState()`) at the top of the message handler and event listeners early-return if state isn't loaded yet. Preserve that pattern.
+- `normUrl` strips hash + trailing slash so URL variants count as one page — frequency and dedupe rely on it.
+- `liveTabId === null` means "saved/closed"; non-null means "currently open." A huge amount of logic branches on this.
+- Saves are debounced (`schedSave`, ~400ms) for high-frequency events but immediate (`commitSave`) for explicit user actions. Use the right one.

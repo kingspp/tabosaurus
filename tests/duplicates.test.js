@@ -1,0 +1,60 @@
+// duplicates.test.js — getDuplicateCount + mergeDuplicates.
+//
+// Dedupe rules (from background.js):
+//  - Group entries by exact url.
+//  - Among LIVE (open) dupes: keep the most recently active, close the rest.
+//  - Among SAVED dupes: if any live entry keeps the url, drop ALL saved dupes;
+//    otherwise keep the most recently active saved entry, drop the rest.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { boot, send, getState } from './chrome-mock.js';
+import { entry, state } from './fixtures.js';
+
+function dupFixture() {
+  return state({
+    tabs: [
+      // U1: two live + one saved → keep live B, close A, drop saved C.
+      entry({ id: 'A', url: 'https://u1', liveTabId: 100, liveWindowId: 1, lastActiveAt: 5 }),
+      entry({ id: 'B', url: 'https://u1', liveTabId: 101, liveWindowId: 1, lastActiveAt: 9 }),
+      entry({ id: 'C', url: 'https://u1', liveTabId: null, lastActiveAt: 7 }),
+      // U2: two saved, no live → keep most recent (E), drop D.
+      entry({ id: 'D', url: 'https://u2', liveTabId: null, lastActiveAt: 2 }),
+      entry({ id: 'E', url: 'https://u2', liveTabId: null, lastActiveAt: 8 }),
+      // U3: unique live → untouched.
+      entry({ id: 'F', url: 'https://u3', liveTabId: 102, liveWindowId: 1, lastActiveAt: 1 }),
+    ],
+  });
+}
+
+test('getDuplicateCount reports the right number of removable tabs', async () => {
+  const mock = await boot({ fixture: dupFixture() });
+  const r = await send(mock, { type: 'getDuplicateCount' });
+  assert.equal(r.dupUrls, 2);
+  assert.equal(r.extraTabs, 3);
+});
+
+test('mergeDuplicates closes live dupes, drops saved dupes, keeps survivors', async () => {
+  const mock = await boot({ fixture: dupFixture() });
+  const r = await send(mock, { type: 'mergeDuplicates' });
+  assert.equal(r.merged, 3);
+
+  const s = await getState(mock);
+  const ids = Object.keys(s.tabs).sort();
+  // Survivors: B (live keeper of u1), F (unique), and the most-recent saved u2 (E).
+  assert.deepEqual(ids, ['B', 'E', 'F']);
+
+  // The stale live dupe (tab 100 = entry A) was actually closed in Chrome.
+  const removed = mock.calls.tabsRemove.flat();
+  assert.ok(removed.includes(100), 'closed the older live duplicate');
+  assert.ok(!removed.includes(101), 'kept the newer live duplicate open');
+
+  assert.equal(s.stats.totalMerged, 3);
+});
+
+test('getDuplicateCount and mergeDuplicates agree on the count', async () => {
+  const mock = await boot({ fixture: dupFixture() });
+  const count = await send(mock, { type: 'getDuplicateCount' });
+  const merge = await send(mock, { type: 'mergeDuplicates' });
+  assert.equal(count.extraTabs, merge.merged);
+});

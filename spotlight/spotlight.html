@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tabosaurus Spotlight</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="spotlight.css">
+</head>
+<body>
+  <div id="spotlight">
+    <div class="search-row">
+      <span class="search-glyph">⌕</span>
+      <input id="query" type="text" placeholder="Search tabs, projects, commands…" autocomplete="off" spellcheck="false">
+      <kbd class="esc-hint">esc</kbd>
+    </div>
+
+    <div id="results-wrap">
+      <div id="tabs-section">
+        <div class="section-label" id="tabs-label">Recent tabs</div>
+        <div id="tabs-list"></div>
+        <div id="no-results" class="no-results hidden">
+          No tabs match "<span id="no-results-q"></span>". Press ↵ to open a web search.
+        </div>
+      </div>
+
+      <div id="bookmarks-section" class="hidden">
+        <div class="section-label">Bookmarks</div>
+        <div id="bookmarks-list"></div>
+      </div>
+
+      <div id="history-section" class="hidden">
+        <div class="section-label">History</div>
+        <div id="history-list"></div>
+      </div>
+
+      <div id="search-section" class="hidden">
+        <div id="search-list"></div>
+      </div>
+
+      <div id="commands-section">
+        <div class="section-label">Commands</div>
+        <div id="commands-list"></div>
+      </div>
+    </div>
+
+    <div class="footer-bar">
+      <span class="hint"><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
+      <span class="hint"><kbd>↵</kbd> jump to tab</span>
+      <span class="hint"><kbd>⌃⌫</kbd> delete</span>
+      <span class="flex1"></span>
+      <span id="result-count" class="count"></span>
+    </div>
+  </div>
+
+  <script src="spotlight.js"></script>
+</body>
+</html>

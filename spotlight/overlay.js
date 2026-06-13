@@ -1,0 +1,801 @@
+// spotlight/overlay.js — YATM Spotlight (injected content-script overlay)
+(function () {
+  'use strict';
+
+  // ── Toggle ────────────────────────────────────────────────────────────────────
+  const OVERLAY_ID = '__yatm_spotlight__';
+  const existing = document.getElementById(OVERLAY_ID);
+  if (existing) { existing.remove(); return; }
+
+  // ── State ─────────────────────────────────────────────────────────────────────
+  let yatmState       = null;
+  let query           = '';
+  let selIdx          = 0;
+  let historyDebounce = null;
+  let storageListener = null;
+  let mouseHasMoved   = false;
+  let subMode         = null;  // { onConfirm: fn } — inline input mode (e.g. new project)
+
+  // Safe sendMsg — closes the overlay gracefully if the
+  // extension was reloaded and the content script context is now invalid.
+  async function sendMsg(msg) {
+    try {
+      return await chrome.runtime.sendMessage(msg);
+    } catch (e) {
+      if (e?.message?.includes('Extension context invalidated')) {
+        close();
+      }
+      throw e;
+    }
+  }
+
+  const COMMANDS = [
+    { glyph: '⇥',  label: 'Switch to next project',  kbd: '',     action: 'switchProject'   },
+    { glyph: '❏',  label: 'Open side by side',        kbd: '',     action: 'sideBySide'      },
+    { glyph: '+',  label: 'New project',               kbd: '',     action: 'newProject'      },
+    { glyph: '▦',  label: 'Open dashboard',            kbd: '⌥⇧D', action: 'openDashboard'   },
+    { glyph: '⧉',  label: 'Merge duplicate tabs',     kbd: '',     action: 'mergeDuplicates' },
+    { glyph: '⏻',  label: 'Close everything safely',  kbd: '',     action: 'closeSafely'     },
+  ];
+
+  // ── Shadow host ───────────────────────────────────────────────────────────────
+  const host = document.createElement('div');
+  host.id = OVERLAY_ID;
+  Object.assign(host.style, {
+    position:             'fixed',
+    inset:                '0',
+    zIndex:               '2147483647',
+    display:              'flex',
+    alignItems:           'flex-start',
+    justifyContent:       'center',
+    paddingTop:           '14vh',
+    background:           'rgba(0,0,0,0.45)',
+    backdropFilter:       'blur(6px)',
+    WebkitBackdropFilter: 'blur(6px)',
+  });
+
+  const root = host.attachShadow({ mode: 'closed' });
+
+  // ── CSS ───────────────────────────────────────────────────────────────────────
+  const styleEl = document.createElement('style');
+  styleEl.textContent = `
+    @import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap');
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :host {
+      --bg:          rgba(20,21,26,0.97);
+      --border:      rgba(255,255,255,0.12);
+      --border-row:  rgba(255,255,255,0.07);
+      --text:        #f0f0f2;
+      --text-sub:    #c9cace;
+      --text-muted:  #66676e;
+      --accent:      #48d49a;
+      --accent-bg:   rgba(72,212,154,0.13);
+      --accent-side: #48d49a;
+      --icon-bg:     rgba(255,255,255,0.06);
+      --kbd-bg:      rgba(255,255,255,0.07);
+      --kbd-bdr:     rgba(255,255,255,0.1);
+      --font:        'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+      --mono:        'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+    }
+    /* Explicit light theme — applies regardless of OS setting */
+    :host([data-theme="light"]) {
+      --bg:          rgba(250,250,252,0.98);
+      --border:      rgba(0,0,0,0.12);
+      --border-row:  rgba(0,0,0,0.06);
+      --text:        #15161a;
+      --text-sub:    #3a3b40;
+      --text-muted:  #9a9ba0;
+      --accent:      #1f8a5b;
+      --accent-bg:   rgba(31,138,91,0.1);
+      --accent-side: #1f8a5b;
+      --icon-bg:     rgba(0,0,0,0.05);
+      --kbd-bg:      rgba(0,0,0,0.05);
+      --kbd-bdr:     rgba(0,0,0,0.08);
+    }
+    /* System theme — follow OS preference */
+    @media (prefers-color-scheme: light) {
+      :host([data-theme="system"]), :host(:not([data-theme])) {
+        --bg:          rgba(250,250,252,0.98);
+        --border:      rgba(0,0,0,0.12);
+        --border-row:  rgba(0,0,0,0.06);
+        --text:        #15161a;
+        --text-sub:    #3a3b40;
+        --text-muted:  #9a9ba0;
+        --accent:      #1f8a5b;
+        --accent-bg:   rgba(31,138,91,0.1);
+        --accent-side: #1f8a5b;
+        --icon-bg:     rgba(0,0,0,0.05);
+        --kbd-bg:      rgba(0,0,0,0.05);
+        --kbd-bdr:     rgba(0,0,0,0.08);
+      }
+    }
+
+    #spotlight {
+      display: flex; flex-direction: column;
+      width: 640px; max-height: 560px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 15px; overflow: hidden;
+      box-shadow: 0 40px 90px -20px rgba(0,0,0,0.9);
+      font-family: var(--font); -webkit-font-smoothing: antialiased;
+    }
+
+    /* search row */
+    .search-row {
+      display: flex; align-items: center; gap: 13px;
+      padding: 17px 19px; border-bottom: 1px solid var(--border-row); flex: none;
+    }
+    .search-glyph { font-size: 19px; color: var(--text-muted); flex: none; }
+    #query {
+      flex: 1; background: transparent; border: none; outline: none;
+      color: var(--text); font: 400 16px var(--font);
+    }
+    #query::placeholder { color: var(--text-muted); }
+    .esc-hint {
+      display: inline-flex; align-items: center; justify-content: center;
+      height: 20px; padding: 0 7px; border-radius: 5px;
+      background: var(--kbd-bg); border: 1px solid var(--kbd-bdr);
+      color: var(--text-muted); font: 500 11px var(--mono); flex: none;
+    }
+
+    /* results */
+    #results-wrap { flex: 1; overflow-y: auto; padding: 8px; }
+    #results-wrap::-webkit-scrollbar { width: 5px; }
+    #results-wrap::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 5px; }
+
+    .section-label {
+      font: 500 10px var(--mono); letter-spacing: 0.14em; text-transform: uppercase;
+      color: var(--text-muted); padding: 7px 10px 6px;
+    }
+
+    /* close button on tab rows */
+    .tab-close {
+      display: none; align-items: center; justify-content: center;
+      width: 20px; height: 20px; border-radius: 5px; border: none;
+      background: transparent; color: var(--text-muted);
+      font-size: 14px; cursor: pointer; flex: none; padding: 0;
+      transition: background 0.08s, color 0.08s;
+    }
+    .tab-close:hover { background: rgba(236,125,144,0.18); color: #ec7d90; }
+    .nav-row:hover .tab-close,
+    .nav-row.selected .tab-close { display: flex; }
+
+    /* shared nav-row base */
+    .nav-row {
+      display: flex; align-items: center; gap: 12px;
+      padding: 9px 11px; border-radius: 10px; cursor: pointer;
+      transition: background 0.08s;
+    }
+    .nav-row:hover, .nav-row.selected {
+      background: var(--accent-bg);
+      box-shadow: inset 2px 0 0 var(--accent-side);
+    }
+
+    /* tab rows */
+    .tab-fav {
+      width: 26px; height: 26px; border-radius: 7px;
+      display: flex; align-items: center; justify-content: center;
+      font: 600 11px var(--mono); flex: none;
+    }
+    .tab-body { flex: 1; min-width: 0; }
+    .tab-title-text {
+      font-size: 14px; color: var(--text);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .tab-url-text {
+      font: 400 11px var(--mono); color: var(--text-muted);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px;
+    }
+    .tab-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+    .proj-tag { display: inline-flex; align-items: center; gap: 5px; font: 500 10px var(--mono); color: var(--text-muted); }
+    .proj-dot { width: 6px; height: 6px; border-radius: 2px; flex: none; }
+    .state-tag {
+      display: inline-flex; align-items: center; gap: 4px;
+      font: 500 10px var(--mono); min-width: 46px; justify-content: flex-end;
+    }
+    .state-dot { width: 5px; height: 5px; border-radius: 50%; }
+
+    /* history rows */
+    .hist-icon {
+      width: 26px; height: 26px; border-radius: 7px;
+      background: var(--icon-bg);
+      display: flex; align-items: center; justify-content: center; flex: none;
+      overflow: hidden;
+    }
+    .hist-icon img { width: 16px; height: 16px; object-fit: contain; display: block; }
+    .hist-icon .fallback { font-size: 13px; color: var(--text-muted); }
+
+    /* google search row */
+    .search-icon {
+      width: 26px; height: 26px; border-radius: 7px;
+      background: var(--icon-bg); color: var(--text-muted);
+      font-size: 13px; display: flex; align-items: center; justify-content: center; flex: none;
+    }
+    .search-label { flex: 1; font-size: 14px; color: var(--text-sub); }
+    .search-label em { font-style: normal; color: var(--text); }
+
+    /* command rows */
+    .cmd-row {
+      display: flex; align-items: center; gap: 12px;
+      padding: 9px 11px; border-radius: 10px; cursor: pointer;
+      transition: background 0.08s;
+    }
+    .cmd-row:hover { background: var(--accent-bg); }
+    .cmd-icon {
+      width: 26px; height: 26px; border-radius: 7px;
+      background: var(--icon-bg); color: var(--text-muted);
+      font-size: 13px; display: flex; align-items: center; justify-content: center; flex: none;
+    }
+    .cmd-label { flex: 1; font-size: 14px; color: var(--text-sub); }
+    .cmd-kbd {
+      display: inline-flex; align-items: center; justify-content: center;
+      height: 20px; padding: 0 7px; border-radius: 5px;
+      background: var(--kbd-bg); border: 1px solid var(--kbd-bdr);
+      color: var(--text-muted); font: 500 11px var(--mono); flex: none;
+    }
+
+    /* footer */
+    .footer-bar {
+      display: flex; align-items: center; gap: 18px;
+      padding: 10px 17px; border-top: 1px solid var(--border-row);
+      font: 500 11px var(--mono); color: var(--text-muted); flex: none;
+    }
+    .hint { display: flex; align-items: center; gap: 5px; }
+    .hint kbd {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 18px; height: 18px; padding: 0 4px; border-radius: 4px;
+      background: var(--kbd-bg); border: 1px solid var(--kbd-bdr);
+      color: var(--text-muted); font: 500 11px var(--mono);
+    }
+    .flex1 { flex: 1; }
+    .count { color: var(--text-muted); }
+    .hidden { display: none !important; }
+
+    /* sub-mode: inline input prompt (replaces normal search row content) */
+    .sub-label {
+      font: 500 13px var(--mono); color: var(--accent);
+      white-space: nowrap; flex: none;
+    }
+  `;
+
+  // ── HTML ──────────────────────────────────────────────────────────────────────
+  const panel = document.createElement('div');
+  panel.id = 'spotlight';
+  panel.innerHTML = `
+    <div class="search-row">
+      <span class="search-glyph">⌕</span>
+      <input id="query" type="text" placeholder="Search tabs, history, commands…" autocomplete="off" spellcheck="false">
+      <kbd class="esc-hint">esc</kbd>
+    </div>
+    <div id="results-wrap">
+      <div id="tabs-section">
+        <div class="section-label" id="tabs-label">Recent tabs</div>
+        <div id="tabs-list"></div>
+      </div>
+      <div id="bookmarks-section" class="hidden">
+        <div class="section-label">Bookmarks</div>
+        <div id="bookmarks-list"></div>
+      </div>
+      <div id="history-section" class="hidden">
+        <div class="section-label">History</div>
+        <div id="history-list"></div>
+      </div>
+      <div id="search-section" class="hidden">
+        <div id="search-list"></div>
+      </div>
+      <div id="commands-section">
+        <div class="section-label">Commands</div>
+        <div id="commands-list"></div>
+      </div>
+    </div>
+    <div class="footer-bar">
+      <span class="hint"><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
+      <span class="hint"><kbd>↵</kbd> open</span>
+      <span class="hint"><kbd>⌃⌫</kbd> delete</span>
+      <span class="flex1"></span>
+      <span id="result-count" class="count"></span>
+    </div>
+  `;
+
+  root.appendChild(styleEl);
+  root.appendChild(panel);
+  document.documentElement.appendChild(host);
+
+  // ── Theme ─────────────────────────────────────────────────────────────────────
+  function applyTheme(settings) {
+    const theme = settings?.theme || 'system';
+    host.dataset.theme = theme;
+  }
+
+  // ── Helpers ───────────────────────────────────────────────────────────────────
+  function close() {
+    if (storageListener) {
+      try { chrome.storage.onChanged.removeListener(storageListener); } catch {}
+      storageListener = null;
+    }
+    clearTimeout(historyDebounce);
+    host.remove();
+  }
+
+  function enterSubMode(label, onConfirm) {
+    subMode = { onConfirm };
+    const glyph = root.querySelector('.search-glyph');
+    glyph.className = 'sub-label';
+    glyph.textContent = label;
+    const input = root.getElementById('query');
+    input.value = '';
+    input.placeholder = '';
+    input.focus();
+    root.getElementById('results-wrap').classList.add('hidden');
+    root.querySelector('.footer-bar').innerHTML =
+      '<span class="hint"><kbd>↵</kbd> create</span>' +
+      '<span class="hint"><kbd>esc</kbd> cancel</span>';
+  }
+
+  function exitSubMode() {
+    subMode = null;
+    const label = root.querySelector('.sub-label');
+    if (label) { label.className = 'search-glyph'; label.textContent = '⌕'; }
+    const input = root.getElementById('query');
+    input.value = '';
+    input.placeholder = 'Search tabs, history, commands…';
+    query = '';
+    root.getElementById('results-wrap').classList.remove('hidden');
+    root.querySelector('.footer-bar').innerHTML =
+      '<span class="hint"><kbd>↑</kbd><kbd>↓</kbd> navigate</span>' +
+      '<span class="hint"><kbd>↵</kbd> open</span>' +
+      '<span class="hint"><kbd>⌃⌫</kbd> delete</span>' +
+      '<span class="flex1"></span>' +
+      '<span id="result-count" class="count"></span>';
+    selIdx = 0;
+    updateResults();
+  }
+
+  function esc(s) {
+    return String(s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function shortUrl(url) {
+    try {
+      const u = new URL(url || '');
+      const path = u.pathname.replace(/\/$/, '');
+      return u.hostname + (path.length > 40 ? path.slice(0, 40) + '…' : path);
+    } catch { return (url || '').slice(0, 60); }
+  }
+
+  function projectName(pid) { return yatmState?.projects?.[pid]?.name || ''; }
+
+  // Returns a favicon <img> if favIconUrl is usable, else a letter-avatar <div>
+  function faviconEl(favIconUrl, letter, cb, cf) {
+    if (favIconUrl && (favIconUrl.startsWith('https://') || favIconUrl.startsWith('data:'))) {
+      const wrap = document.createElement('div');
+      wrap.className = 'tab-fav';
+      wrap.style.background = 'rgba(255,255,255,0.06)';
+      const img = document.createElement('img');
+      img.style.cssText = 'width:16px;height:16px;object-fit:contain;display:block;border-radius:3px';
+      img.src = favIconUrl;
+      img.onerror = () => {
+        wrap.style.background = cb;
+        wrap.style.color = cf;
+        wrap.textContent = letter || '?';
+      };
+      wrap.appendChild(img);
+      return wrap;
+    }
+    const el = document.createElement('div');
+    el.className = 'tab-fav';
+    el.style.background = cb;
+    el.style.color = cf;
+    el.textContent = letter || '?';
+    return el;
+  }
+
+  // ── Navigation helpers ────────────────────────────────────────────────────────
+  function navRows() { return [...root.querySelectorAll('.nav-row')]; }
+
+  function highlightSel() {
+    const rows = navRows();
+    selIdx = Math.min(selIdx, Math.max(0, rows.length - 1));
+    rows.forEach((r, i) => r.classList.toggle('selected', i === selIdx));
+  }
+
+  function scrollSelIntoView() {
+    root.querySelector('.nav-row.selected')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  // ── Tab results ───────────────────────────────────────────────────────────────
+  function getTabResults() {
+    if (!yatmState?.tabs) return [];
+    const tabs = Object.values(yatmState.tabs);
+    const q = query.trim().toLowerCase();
+    if (!q) {
+      return tabs
+        .sort((a, b) => {
+          const aLive = a.liveTabId !== null ? 1 : 0;
+          const bLive = b.liveTabId !== null ? 1 : 0;
+          if (bLive !== aLive) return bLive - aLive;
+          return (b.lastActiveAt ?? b.addedAt) - (a.lastActiveAt ?? a.addedAt);
+        })
+        .slice(0, 10);
+    }
+    const scored = [];
+    for (const tab of tabs) {
+      const hay = `${tab.title} ${tab.url} ${projectName(tab.projectId)}`.toLowerCase();
+      if (hay.includes(q)) {
+        const ti = tab.title.toLowerCase().indexOf(q);
+        scored.push({ tab, score: ti >= 0 ? ti : 1000 });
+      }
+    }
+    return scored.sort((a, b) => a.score - b.score).slice(0, 12).map(s => s.tab);
+  }
+
+  function renderTabResults(tabs) {
+    const list = root.getElementById('tabs-list');
+    list.innerHTML = '';
+    tabs.forEach((tab) => {
+      const isLive = tab.liveTabId !== null;
+      const proj   = yatmState?.projects?.[tab.projectId];
+      const row    = document.createElement('div');
+      row.className = 'tab-row nav-row';
+      row.dataset.type = 'tab';
+      row.dataset.id   = tab.id;
+      row.appendChild(faviconEl(tab.favIconUrl, tab.letter, tab.cb, tab.cf));
+      const body = document.createElement('div');
+      body.className = 'tab-body';
+      body.innerHTML = `
+        <div class="tab-title-text">${esc(tab.title || tab.url || '(no title)')}</div>
+        <div class="tab-url-text">${esc(shortUrl(tab.url))}</div>`;
+      const meta = document.createElement('div');
+      meta.className = 'tab-meta';
+      meta.innerHTML = `
+        ${proj ? `<div class="proj-tag"><span class="proj-dot" style="background:${proj.color}"></span>${esc(proj.name)}</div>` : ''}
+        <div class="state-tag" style="color:${isLive ? '#5ed0a4' : '#7a7b82'}">
+          <span class="state-dot" style="background:${isLive ? '#3ac08a' : '#5a5b62'}"></span>
+          ${isLive ? 'Open' : 'Saved'}
+        </div>`;
+      const closeBtn = document.createElement('button');
+      closeBtn.className = 'tab-close';
+      closeBtn.title = 'Close tab';
+      closeBtn.textContent = '×';
+      closeBtn.addEventListener('click', e => { e.stopPropagation(); closeTabEntry(tab.id); });
+      row.appendChild(body);
+      row.appendChild(meta);
+      row.appendChild(closeBtn);
+      row.addEventListener('click', () => jumpToTab(tab.id));
+      row.addEventListener('mouseenter', () => { if (!mouseHasMoved) return; selIdx = navRows().indexOf(row); highlightSel(); });
+      list.appendChild(row);
+    });
+    root.getElementById('tabs-label').textContent = query.trim()
+      ? `Tabs · ${tabs.length} match`
+      : 'Recent tabs';
+    root.getElementById('result-count').textContent = tabs.length + ' tabs';
+  }
+
+  // ── History results ───────────────────────────────────────────────────────────
+  async function fetchAndRenderHistory(q, tabUrls) {
+    let items = [];
+    try {
+      const resp = await sendMsg({
+        type: 'searchHistory', query: q, maxResults: 8,
+      });
+      if (query !== q) return; // stale
+      const ql = q.toLowerCase();
+    const seenUrl   = new Set();
+    const seenTitle = new Set();
+    items = (resp.results || [])
+        .filter(h => {
+          if (!h.url) return false;
+          if (tabUrls.has(h.url)) return false;
+          if (!h.title.toLowerCase().includes(ql) && !h.url.toLowerCase().includes(ql)) return false;
+          if (seenUrl.has(h.url)) return false;
+          if (seenTitle.has(h.title)) return false;
+          seenUrl.add(h.url);
+          seenTitle.add(h.title);
+          return true;
+        })
+        .slice(0, 8);
+    } catch {}
+    renderHistoryResults(items);
+    highlightSel();
+  }
+
+  function renderHistoryResults(items) {
+    const section = root.getElementById('history-section');
+    const list    = root.getElementById('history-list');
+    list.innerHTML = '';
+    if (!items.length) { section.classList.add('hidden'); return; }
+    section.classList.remove('hidden');
+    items.forEach(item => {
+      const row = document.createElement('div');
+      row.className    = 'hist-row nav-row';
+      row.dataset.type = 'history';
+      row.dataset.url  = item.url;
+
+      // Icon: favicon if available, else letter avatar from domain
+      const domain = (() => { try { return new URL(item.url).hostname; } catch { return '?'; } })();
+      const letter = domain.replace(/^www\./, '').charAt(0).toUpperCase();
+      const iconEl = faviconEl(item.favIconUrl, letter, 'rgba(255,255,255,0.08)', 'var(--text-muted)');
+
+      const body = document.createElement('div');
+      body.className = 'tab-body';
+      body.innerHTML = `
+        <div class="tab-title-text">${esc(item.title || item.url)}</div>
+        <div class="tab-url-text">${esc(shortUrl(item.url))}</div>`;
+
+      const closeBtn = document.createElement('button');
+      closeBtn.className = 'tab-close';
+      closeBtn.title = 'Remove from history';
+      closeBtn.textContent = '×';
+      closeBtn.addEventListener('click', e => { e.stopPropagation(); deleteHistoryEntry(item.url); });
+
+      row.appendChild(iconEl);
+      row.appendChild(body);
+      row.appendChild(closeBtn);
+      row.addEventListener('click', () => { openUrl(item.url); close(); });
+      row.addEventListener('mouseenter', () => { if (!mouseHasMoved) return; selIdx = navRows().indexOf(row); highlightSel(); });
+      list.appendChild(row);
+    });
+  }
+
+  // ── Bookmark results ──────────────────────────────────────────────────────────
+  async function fetchAndRenderBookmarks(q, tabUrls) {
+    let items = [];
+    try {
+      const resp = await sendMsg({ type: 'searchBookmarks', query: q, maxResults: 6 });
+      if (query !== q) return; // stale
+      items = (resp.results || []).filter(b => b.url && !tabUrls.has(b.url)).slice(0, 6);
+    } catch {}
+    renderBookmarkResults(items);
+    highlightSel();
+  }
+
+  function renderBookmarkResults(items) {
+    const section = root.getElementById('bookmarks-section');
+    const list    = root.getElementById('bookmarks-list');
+    list.innerHTML = '';
+    if (!items.length) { section.classList.add('hidden'); return; }
+    section.classList.remove('hidden');
+    items.forEach(item => {
+      const row = document.createElement('div');
+      row.className    = 'hist-row nav-row';
+      row.dataset.type = 'bookmark';
+      row.dataset.url  = item.url;
+      const domain = (() => { try { return new URL(item.url).hostname; } catch { return '?'; } })();
+      const letter = domain.replace(/^www\./, '').charAt(0).toUpperCase();
+      const iconEl = faviconEl(item.favIconUrl, letter, 'rgba(255,255,255,0.08)', 'var(--text-muted)');
+      const body = document.createElement('div');
+      body.className = 'tab-body';
+      body.innerHTML = `
+        <div class="tab-title-text">${esc(item.title || item.url)}</div>
+        <div class="tab-url-text">${esc(shortUrl(item.url))}</div>`;
+      row.appendChild(iconEl);
+      row.appendChild(body);
+      row.addEventListener('click', () => { openUrl(item.url); close(); });
+      row.addEventListener('mouseenter', () => { if (!mouseHasMoved) return; selIdx = navRows().indexOf(row); highlightSel(); });
+      list.appendChild(row);
+    });
+  }
+
+  // ── Google search row ─────────────────────────────────────────────────────────
+  function renderSearchRow(q) {
+    const section = root.getElementById('search-section');
+    const list    = root.getElementById('search-list');
+    list.innerHTML = '';
+    if (!q.trim()) { section.classList.add('hidden'); return; }
+    section.classList.remove('hidden');
+    const row = document.createElement('div');
+    row.className    = 'nav-row';
+    row.dataset.type = 'search';
+    row.dataset.query = q;
+    row.innerHTML = `
+      <div class="search-icon">⌕</div>
+      <span class="search-label">Search Google for <em>${esc(q)}</em></span>`;
+    row.addEventListener('click', () => { openUrl(`https://www.google.com/search?q=${encodeURIComponent(q)}`); close(); });
+    row.addEventListener('mouseenter', () => { selIdx = navRows().indexOf(row); highlightSel(); });
+    list.appendChild(row);
+  }
+
+  // ── Command results ───────────────────────────────────────────────────────────
+  function renderCommandResults(cmds) {
+    const list = root.getElementById('commands-list');
+    list.innerHTML = '';
+    cmds.forEach(c => {
+      const row = document.createElement('div');
+      row.className = 'cmd-row';
+      row.innerHTML = `
+        <div class="cmd-icon">${c.glyph}</div>
+        <span class="cmd-label">${esc(c.label)}</span>
+        ${c.kbd ? `<span class="cmd-kbd">${c.kbd}</span>` : ''}`;
+      row.addEventListener('click', () => runCommand(c.action));
+      list.appendChild(row);
+    });
+  }
+
+  // ── Update results ────────────────────────────────────────────────────────────
+  function updateResults() {
+    const tabResults = getTabResults();
+    const cmdResults = COMMANDS.filter(c =>
+      !query.trim() || c.label.toLowerCase().includes(query.toLowerCase())
+    );
+
+    renderTabResults(tabResults);
+    renderCommandResults(cmdResults);
+    renderSearchRow(query.trim());
+
+    // Clear async sections while query changes
+    renderBookmarkResults([]);
+    renderHistoryResults([]);
+
+    // After rendering sync rows, clamp selection and highlight
+    selIdx = Math.min(selIdx, Math.max(0, navRows().length - 1));
+    highlightSel();
+
+    // Async bookmark + history fetch (debounced)
+    clearTimeout(historyDebounce);
+    if (query.trim()) {
+      const q = query.trim();
+      const tabUrls = new Set(tabResults.map(t => t.url));
+      historyDebounce = setTimeout(() => {
+        fetchAndRenderBookmarks(q, tabUrls);
+        fetchAndRenderHistory(q, tabUrls);
+      }, 150);
+    }
+  }
+
+  // ── Keyboard navigation ───────────────────────────────────────────────────────
+  function handleKey(e) {
+    if (e.key === 'Escape') {
+      e.preventDefault(); e.stopPropagation();
+      if (subMode) exitSubMode(); else close();
+      return;
+    }
+
+    // In sub-mode: Enter confirms, all other nav is suppressed
+    if (subMode) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const val = root.getElementById('query').value.trim();
+        if (val) subMode.onConfirm(val);
+        else exitSubMode();
+      }
+      return;
+    }
+
+    const rows = navRows();
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      selIdx = Math.min(selIdx + 1, rows.length - 1);
+      highlightSel(); scrollSelIntoView();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      selIdx = Math.max(selIdx - 1, 0);
+      highlightSel(); scrollSelIntoView();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const row = rows[selIdx];
+      if (!row) return;
+      const type = row.dataset.type;
+      if (type === 'tab')       jumpToTab(row.dataset.id);
+      else if (type === 'bookmark') { openUrl(row.dataset.url); close(); }
+      else if (type === 'history')  { openUrl(row.dataset.url); close(); }
+      else if (type === 'search')   { openUrl(`https://www.google.com/search?q=${encodeURIComponent(row.dataset.query)}`); close(); }
+    } else if (e.ctrlKey && (e.key === 'Backspace' || e.key === 'Delete')) {
+      const row = rows[selIdx];
+      if (row?.dataset.type === 'tab') {
+        e.preventDefault(); closeTabEntry(row.dataset.id);
+      } else if (row?.dataset.type === 'history') {
+        e.preventDefault(); deleteHistoryEntry(row.dataset.url);
+      }
+    }
+  }
+
+  // ── Actions ───────────────────────────────────────────────────────────────────
+  async function jumpToTab(tabEntryId) {
+    await sendMsg({ type: 'focusTab', tabEntryId });
+    close();
+  }
+
+  async function openUrl(url) {
+    await sendMsg({ type: 'openUrl', url });
+  }
+
+  async function closeTabEntry(tabEntryId) {
+    await sendMsg({ type: 'closeTab', tabEntryId });
+    try {
+      const resp = await sendMsg({ type: 'getState' });
+      yatmState = resp.state;
+    } catch {}
+    updateResults();
+  }
+
+  async function deleteHistoryEntry(url) {
+    await sendMsg({ type: 'deleteHistory', url });
+    updateResults();
+  }
+
+  async function runCommand(action) {
+    switch (action) {
+      case 'openDashboard':
+        await sendMsg({ type: 'openDashboard' }); close(); break;
+      case 'closeSafely':
+        if (confirm('Close all tabs safely? Your projects will be saved.')) {
+          await sendMsg({ type: 'closeSafely' }); close();
+        }
+        break;
+      case 'newProject':
+        enterSubMode('New project:', async (name) => {
+          await sendMsg({ type: 'createProject', name });
+          exitSubMode();
+        });
+        break;
+      case 'mergeDuplicates': {
+        const { dupUrls, extraTabs } = await sendMsg({ type: 'getDuplicateCount' });
+        if (extraTabs === 0) { alert('No duplicate tabs found.'); break; }
+        const ok = confirm(`Merge ${extraTabs} duplicate tab entr${extraTabs === 1 ? 'y' : 'ies'} across ${dupUrls} URL${dupUrls === 1 ? '' : 's'}?\n\nThe most recently active copy of each URL will be kept.`);
+        if (ok) { await sendMsg({ type: 'mergeDuplicates' }); close(); }
+        break;
+      }
+      default: break;
+    }
+  }
+
+  // ── Init ──────────────────────────────────────────────────────────────────────
+  async function init() {
+    try {
+      const resp = await sendMsg({ type: 'getState' });
+      yatmState = resp.state;
+    } catch {
+      yatmState = { projects: {}, projectOrder: [], tabs: {}, settings: {} };
+    }
+    applyTheme(yatmState?.settings);
+    updateResults();
+
+    const input = root.getElementById('query');
+    input.focus();
+
+    input.addEventListener('input', () => {
+      if (subMode) return; // sub-mode owns the input; don't trigger search
+      query = input.value; selIdx = 0; updateResults();
+    });
+    panel.addEventListener('keydown', handleKey);
+
+    host.addEventListener('mousemove', () => { mouseHasMoved = true; }, { once: true });
+
+    panel.addEventListener('mousedown', e => e.stopPropagation());
+    host.addEventListener('mousedown', () => close());
+
+    // Trap all keyboard events at the host boundary (bubble phase) so they
+    // never reach page-level shortcuts (e.g. GitHub label/issue shortcuts).
+    // stopPropagation without preventDefault so the browser still processes
+    // normal character input into the text field.
+    ['keydown', 'keyup', 'keypress'].forEach(type => {
+      host.addEventListener(type, e => e.stopPropagation());
+    });
+
+    // Re-focus the input if the page steals focus while the overlay is open.
+    input.addEventListener('blur', () => {
+      requestAnimationFrame(() => {
+        if (document.getElementById(OVERLAY_ID)) input.focus();
+      });
+    });
+
+    storageListener = (changes, area) => {
+      try {
+        if (area === 'local' && changes.yatmState) {
+          yatmState = changes.yatmState.newValue;
+          applyTheme(yatmState?.settings);
+          updateResults();
+        }
+      } catch (e) {
+        if (e?.message?.includes('Extension context invalidated')) close();
+      }
+    };
+    chrome.storage.onChanged.addListener(storageListener);
+  }
+
+  init();
+})();

@@ -1,0 +1,51 @@
+{
+  "manifest_version": 3,
+  "name": "Tabosaurus",
+  "short_name": "Tabosaurus",
+  "version": "0.2.0",
+  "description": "Your tabs grew into something prehistoric. Organize, find, and prune your open tabs — all local, no sync, no server.",
+  "permissions": ["tabs", "storage", "sidePanel", "commands", "windows", "scripting", "activeTab", "history", "bookmarks"],
+  "host_permissions": ["<all_urls>"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "side_panel": {
+    "default_path": "sidebar/sidebar.html"
+  },
+  "action": {
+    "default_title": "Tabosaurus",
+    "default_icon": {
+      "16":  "icons/icon16.png",
+      "48":  "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "commands": {
+    "open-spotlight": {
+      "suggested_key": {
+        "default":  "Ctrl+Shift+K",
+        "mac":      "Ctrl+Shift+K"
+      },
+      "description": "Open Spotlight tab search"
+    },
+    "open-dashboard": {
+      "suggested_key": {
+        "default":  "Alt+Shift+D",
+        "mac":      "Alt+Shift+D"
+      },
+      "description": "Open full-page dashboard"
+    }
+  },
+  "icons": {
+    "16":  "icons/icon16.png",
+    "48":  "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": ["spotlight/spotlight.html", "dashboard/dashboard.html"],
+      "matches": ["<all_urls>"]
+    }
+  ]
+}

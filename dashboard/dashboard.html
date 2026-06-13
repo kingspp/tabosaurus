@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tabosaurus</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+  <!-- ── Top bar ── -->
+  <header id="topbar">
+    <div class="logo">
+      <div class="logo-mark">
+        <svg width="28" height="28" viewBox="0 0 100 100">
+          <path d="M26 60 L3 47 L29 71 Z" fill="#fff"/>
+          <ellipse cx="44" cy="60" rx="31" ry="14" fill="#fff"/>
+          <rect x="29" y="67" width="9" height="15" rx="4" fill="#fff"/>
+          <rect x="51" y="67" width="9" height="15" rx="4" fill="#fff"/>
+          <rect x="62" y="24" width="14" height="40" rx="7" fill="#fff"/>
+          <rect x="62" y="18" width="26" height="15" rx="7" fill="#fff"/>
+          <circle cx="81" cy="25" r="2.7" fill="#1a6b46"/>
+        </svg>
+      </div>
+      <div>
+        <span class="logo-name">Tabosaurus</span>
+        <span class="logo-sub">Your tabs grew into something prehistoric. <span class="logo-sub-accent">Let's tame the herd.</span></span>
+      </div>
+    </div>
+    <span class="flex1"></span>
+    <div class="topbar-right">
+      <span class="version-badge" id="version-badge"></span>
+      <button class="btn-theme" id="btn-theme" title="Toggle theme"></button>
+      <button class="btn-settings" id="btn-settings" title="Settings">⚙</button>
+    </div>
+  </header>
+
+  <div id="app">
+    <!-- ── Sidebar ── -->
+    <nav id="sidebar">
+      <div class="nav-label">Projects</div>
+      <div id="proj-list"></div>
+
+      <!-- New project inline form -->
+      <div id="new-proj-form" class="new-proj-form hidden">
+        <input id="new-proj-input" type="text" placeholder="Project name…" autocomplete="off" maxlength="40">
+        <div class="new-proj-actions">
+          <button id="new-proj-confirm" class="btn-mini accent">Create</button>
+          <button id="new-proj-cancel"  class="btn-mini">Cancel</button>
+        </div>
+      </div>
+
+      <div class="nav-item nav-add-project" id="btn-new-project">
+        <span class="nav-icon" style="color:var(--accent)">+</span>
+        <span style="color:var(--accent)">New project</span>
+      </div>
+
+      <div class="nav-divider"></div>
+      <div class="nav-item" id="nav-layouts">
+        <span class="nav-icon">▤</span>
+        <span>Window layouts</span>
+      </div>
+      <div class="nav-item" id="nav-stats">
+        <span class="nav-icon">◈</span>
+        <span>Stats</span>
+      </div>
+      <div class="nav-item" id="nav-settings-link">
+        <span class="nav-icon">⚙</span>
+        <span>Settings</span>
+      </div>
+    </nav>
+
+    <!-- ── Main content ── -->
+    <main id="main">
+      <!-- Bulk action bar (shown when rows selected) -->
+      <div id="bulk-bar" class="bulk-bar hidden">
+        <span class="bulk-count" id="bulk-count">0 selected</span>
+        <div class="bulk-sep"></div>
+        <div class="bulk-actions">
+          <button class="bulk-btn" id="bulk-move">Move to project <span class="caret">▾</span></button>
+          <button class="bulk-btn" id="bulk-close-btn">Close tabs</button>
+          <button class="bulk-btn danger" id="bulk-remove">Remove entries</button>
+        </div>
+        <span class="flex1"></span>
+        <button class="bulk-clear" id="bulk-clear">Clear</button>
+      </div>
+
+      <!-- Move-to menu (popup) -->
+      <div id="move-menu" class="move-menu hidden"></div>
+      <!-- Project context menu -->
+      <div id="proj-menu" class="move-menu hidden"></div>
+      <!-- Color picker popup -->
+      <div id="color-picker" class="color-picker hidden"></div>
+
+      <!-- Main header -->
+      <div id="main-header">
+        <div class="main-title-row">
+          <h2 id="view-title">Inbox</h2>
+          <span id="view-count" class="view-count"></span>
+          <span class="flex1"></span>
+          <div class="filter-box">
+            <span class="filter-icon">⌕</span>
+            <input id="filter" type="text" placeholder="Filter tabs…" autocomplete="off">
+          </div>
+          <button class="btn-sm" id="btn-select-all" title="Select all visible">Select all</button>
+        </div>
+        <!-- Group By controls -->
+        <div class="groupby-row">
+          <span class="groupby-label">Group by</span>
+          <div class="seg-ctrl" id="groupby-ctrl">
+            <div class="seg-opt active"    data-group="none">None</div>
+            <div class="seg-opt inactive"  data-group="name">Name</div>
+            <div class="seg-opt inactive"  data-group="kind">Kind</div>
+            <div class="seg-opt inactive"  data-group="domain">Domain</div>
+            <div class="seg-opt inactive"  data-group="date">Date</div>
+            <div class="seg-opt inactive"  data-group="window">Window</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab rows -->
+      <div id="tab-rows"></div>
+
+      <!-- Stats view -->
+      <div id="stats-view" class="hidden"></div>
+
+      <!-- Window layouts view -->
+      <div id="layouts-view" class="hidden">
+        <div class="layouts-empty">
+          <p>Window layouts are saved when you use <strong>Close everything safely</strong>.</p>
+          <p style="margin-top:8px;color:var(--text-muted)">Each project's tabs remember which window they were in and the window's position on screen.</p>
+        </div>
+        <div id="layouts-list"></div>
+      </div>
+
+      <!-- Settings view -->
+      <div id="settings-view" class="hidden"></div>
+
+      <!-- Status bar -->
+      <footer id="statusbar">
+        <span id="status-text" class="status-text"></span>
+        <span class="flex1"></span>
+        <button class="btn-sm" id="btn-merge-dupes" title="Find and merge duplicate tab entries">⧉  Merge duplicates</button>
+        <button class="btn-danger-outline" id="btn-close-safely">⏻  Close everything safely</button>
+      </footer>
+    </main>
+  </div>
+
+  <script src="dashboard.js"></script>
+</body>
+</html>
