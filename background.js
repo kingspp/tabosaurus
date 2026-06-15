@@ -24,13 +24,15 @@ const DEFAULT_SETTINGS = {
   restoreWindowLayout:  true,
   restoreWindowBounds:  true,
   lazyRestore:          true,
-  routingMode:          'inbox',   // 'inbox' | 'project'
+  routingMode:          'project', // 'inbox' | 'project' — default: new tabs land in the active project
   focusExistingTab:     true,
   openSideBySide:       true,
   confirmBulkClose:     true,
-  sidebarCollapsed:     false,
+  pageIndicator:        true,      // show the active-project pill on every page
   theme:                'system',  // 'system' | 'light' | 'dark'
   keepThreshold:        3,         // # of opens before an Inbox tab is "saved" vs treated as transient history
+  spotlightResultLimit: 10,        // max tabs shown in spotlight with no search query
+  flagNotificationTabs: true,      // surface tabs with unread badges / playing audio in spotlight
 };
 
 // ─── State ────────────────────────────────────────────────────────────────────
@@ -64,6 +66,12 @@ async function loadState() {
     state.stats = state.stats || { totalMerged: 0, mergeEvents: [] };
     state.urlStats = state.urlStats || {};
     migrateHistorySplit();
+    // One-time: adopt active-project routing as the default workflow. Runs once;
+    // if the user later switches back to Inbox-first in Settings, it stays.
+    if (!state.routingDefaultV2) {
+      state.settings.routingMode = 'project';
+      state.routingDefaultV2 = true;
+    }
   } else {
     state = freshState();
   }
@@ -121,6 +129,7 @@ function freshState() {
     stats: { totalMerged: 0, mergeEvents: [] },
     urlStats: {},
     migratedHistorySplit: true,
+    routingDefaultV2: true,
   };
 }
 
@@ -170,6 +179,7 @@ function sanitizeImported(s) {
     stats: s.stats || { totalMerged: 0, mergeEvents: [] },
     urlStats: s.urlStats || {},
     migratedHistorySplit: true,
+    routingDefaultV2: true,
   };
 }
 
@@ -224,6 +234,86 @@ function schedSave() {
 async function commitSave() {
   clearTimeout(saveTimer);
   await chrome.storage.local.set({ tabosaurusState: state });
+  updateActionBadge(); // keep the toolbar badge in sync with the active project
+}
+
+// ─── Active-project toolbar badge ─────────────────────────────────────────────
+
+// Short, legible label for the icon badge (max ~3 chars Chrome will show).
+function projectAbbrev(name) {
+  const words = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return '';
+  if (words.length === 1) return words[0].slice(0, 3).toUpperCase();
+  return (words[0][0] + words[1][0]).toUpperCase();
+}
+
+// Stamp the active project onto the toolbar icon so it's visible on every page.
+// Inbox (the neutral default) shows no badge to keep the icon clean.
+async function updateActionBadge() {
+  try {
+    const pid  = state?.viewedProjectId || 'inbox';
+    const proj = state?.projects?.[pid];
+    if (!proj || pid === 'inbox') {
+      await chrome.action.setBadgeText({ text: '' });
+      await chrome.action.setTitle({ title: 'Tabosaurus' });
+      return;
+    }
+    await chrome.action.setBadgeText({ text: projectAbbrev(proj.name) });
+    await chrome.action.setBadgeBackgroundColor({ color: proj.color || '#4aa3e8' });
+    try { await chrome.action.setBadgeTextColor({ color: '#ffffff' }); } catch {}
+    await chrome.action.setTitle({ title: `Tabosaurus — working in ${proj.name}` });
+  } catch {}
+}
+
+// ─── Project switching (active project = where new tabs route) ────────────────
+
+// Advance the active project through projectOrder. dir: +1 next, -1 prev.
+function cycleViewedProject(dir) {
+  const order = (state.projectOrder || []).filter(id => state.projects[id]);
+  if (order.length < 2) return null;
+  const cur = state.viewedProjectId || 'inbox';
+  let idx = order.indexOf(cur);
+  if (idx < 0) idx = 0;
+  const next = order[(idx + dir + order.length) % order.length];
+  state.viewedProjectId = next;
+  if (state.projects[next]) state.projects[next].lastActiveAt = Date.now();
+  return state.projects[next];
+}
+
+// Brief "Now in: <project>" toast in the active tab. No-op on restricted pages.
+async function showProjectToast(proj) {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab || isRestrictedUrl(tab.url)) return;
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: (name, color) => {
+        const id = '__tabosaurus_toast__';
+        document.getElementById(id)?.remove();
+        const d = document.createElement('div');
+        d.id = id;
+        d.textContent = 'Now in: ' + name;
+        Object.assign(d.style, {
+          position: 'fixed', bottom: '22px', left: '50%', transform: 'translateX(-50%)',
+          zIndex: '2147483647', background: 'rgba(20,20,24,0.95)', color: '#fff',
+          font: '500 13px system-ui,-apple-system,sans-serif', padding: '9px 16px 9px 30px',
+          borderRadius: '10px', boxShadow: '0 4px 20px rgba(0,0,0,0.4)',
+          borderLeft: '3px solid ' + color, backdropFilter: 'blur(6px)',
+          WebkitBackdropFilter: 'blur(6px)', pointerEvents: 'none',
+        });
+        const dot = document.createElement('span');
+        Object.assign(dot.style, {
+          position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)',
+          width: '8px', height: '8px', borderRadius: '50%', background: color,
+        });
+        d.appendChild(dot);
+        document.documentElement.appendChild(d);
+        clearTimeout(window.__tabosaurus_toast_t__);
+        window.__tabosaurus_toast_t__ = setTimeout(() => d.remove(), 1400);
+      },
+      args: [proj.name, proj.color || '#4aa3e8'],
+    });
+  } catch {}
 }
 
 // ─── Tab utilities ────────────────────────────────────────────────────────────
@@ -276,6 +366,35 @@ function isKeepWorthy(entry) {
   return urlFrequency(entry.url) >= (state.settings?.keepThreshold ?? 3);
 }
 
+// Notification signal #1: many web apps encode an unread count in the document
+// title — "(3) Inbox", "[5] Slack", or a bullet prefix like "• WhatsApp".
+// Returns the parsed count (a bullet with no number counts as 1), else 0.
+function parseUnreadCount(title) {
+  if (!title) return 0;
+  if (/^\s*[•●∙‧·*]\s/.test(title) || /^\s*[•●∙‧·]/.test(title)) return 1;
+  const m = title.match(/[(\[{]\s*(\d{1,4})\+?\s*[)\]}]/);
+  if (m) {
+    const n = parseInt(m[1], 10);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  }
+  return 0;
+}
+
+// Recompute the notification fields on a live entry. `audible` is left untouched
+// when undefined so callers that only know the title don't clobber it.
+function refreshNotification(entry, audible) {
+  if (!entry) return;
+  entry.unreadCount = parseUnreadCount(entry.title);
+  if (audible !== undefined) entry.audible = !!audible;
+}
+
+// A closed/saved tab can't be "ringing" — wipe its notification signals.
+function clearNotification(entry) {
+  if (!entry) return;
+  entry.unreadCount = 0;
+  entry.audible = false;
+}
+
 function tabColors(url, title) {
   const hostname = (() => { try { return new URL(url || '').hostname; } catch { return ''; } })();
   const first = (hostname.replace(/^www\./, '').charAt(0) || (title || '?').charAt(0)).toUpperCase();
@@ -313,6 +432,8 @@ function createTabEntry({ url, title, favIconUrl, liveTabId, liveWindowId, proje
     lastRestoreAt: null,
     kept:          false,
     _countedUrl:   null,
+    unreadCount:   parseUnreadCount(title),
+    audible:       false,
   };
   recordOpen(state.tabs[id], url);
   return id;
@@ -330,6 +451,7 @@ async function syncLiveTabs() {
     if (entry.liveTabId !== null && !liveIds.has(entry.liveTabId)) {
       entry.liveTabId    = null;
       entry.liveWindowId = null;
+      clearNotification(entry);
     }
   }
 
@@ -350,6 +472,7 @@ async function syncLiveTabs() {
       if (ct.favIconUrl) existing.favIconUrl = ct.favIconUrl;
       const c = tabColors(existing.url, existing.title);
       existing.letter = c.letter; existing.cb = c.cb; existing.cf = c.cf;
+      refreshNotification(existing, ct.audible);
     }
   }
   schedSave();
@@ -421,6 +544,7 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   entry.liveWindowId = tab.windowId;
   const c = tabColors(entry.url, entry.title);
   entry.letter = c.letter; entry.cb = c.cb; entry.cf = c.cf;
+  refreshNotification(entry, tab.audible);
   schedSave();
 });
 
@@ -430,6 +554,7 @@ chrome.tabs.onRemoved.addListener(tabId => {
   if (!entry) return;            // already detached by an explicit close flow → leave it
   entry.liveTabId    = null;
   entry.liveWindowId = null;
+  clearNotification(entry);
   pendingLoads.delete(tabId);
 
   // Differentiator: keep tabs the user signalled intent for or keeps returning
@@ -467,6 +592,14 @@ chrome.commands.onCommand.addListener(async cmd => {
   if (!state) await loadState();
   if (cmd === 'open-spotlight') await openSpotlight();
   if (cmd === 'open-dashboard') await openDashboard();
+  if (cmd === 'cycle-project-next' || cmd === 'cycle-project-prev') {
+    const proj = cycleViewedProject(cmd === 'cycle-project-next' ? 1 : -1);
+    if (proj) {
+      await commitSave();        // persist + refresh sidebar/dashboard + badge
+      await updateActionBadge(); // immediate, no debounce
+      await showProjectToast(proj);
+    }
+  }
 });
 
 // Toolbar icon click → open dashboard
@@ -543,7 +676,7 @@ async function openDashboard() {
 
 // ─── Message handler ──────────────────────────────────────────────────────────
 
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   (async () => {
     if (!state) await loadState();
 
@@ -810,6 +943,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         if (entry?.liveTabId !== null) {
           try { await chrome.tabs.remove(entry.liveTabId); } catch {}
           entry.liveTabId = null; entry.liveWindowId = null;
+          clearNotification(entry);
           schedSave();
         }
         sendResponse({ ok: true });
@@ -829,6 +963,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
             state.tabs[id].liveTabId = null;
             state.tabs[id].liveWindowId = null;
             state.tabs[id].kept = true;
+            clearNotification(state.tabs[id]);
           }
         }
         if (liveIds.length) try { await chrome.tabs.remove(liveIds); } catch {}
@@ -865,16 +1000,40 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         break;
       }
 
-      // Gather every open tab from all normal windows into a single window.
-      // Explicit, user-invoked (the manager never reorganizes windows on its own).
+      // Snap the sender's tab to the left half of the screen and open the same
+      // URL in a new window on the right half. Screen width is estimated from
+      // the window's current bounds (accurate when the window is maximised).
+      case 'splitCurrentTab': {
+        const tab = sender.tab;
+        if (!tab) { sendResponse({ ok: false, error: 'No sender tab' }); break; }
+        const win     = await chrome.windows.get(tab.windowId);
+        const screenW = win.left + win.width;
+        const half    = Math.round(screenW / 2);
+        await chrome.windows.update(tab.windowId, { left: 0, top: win.top, width: half, height: win.height });
+        await chrome.windows.create({ url: tab.url, left: half, top: win.top, width: screenW - half, height: win.height });
+        sendResponse({ ok: true });
+        break;
+      }
+
+      // Merge the selected windows into a single window. Explicit, user-invoked
+      // (the manager never reorganizes windows on its own). The caller passes the
+      // set of windows to merge (the dashboard derives these from the tabs the
+      // user has multi-selected). Windows not listed are left untouched. When
+      // `windowIds` is omitted entirely, every normal window is merged.
       case 'mergeWindows': {
         const wins = await chrome.windows.getAll({ populate: true });
-        const normals = wins.filter(w => w.type === 'normal' && Array.isArray(w.tabs));
+        let normals = wins.filter(w => w.type === 'normal' && Array.isArray(w.tabs));
+
+        const requested = Array.isArray(msg.windowIds) ? msg.windowIds.filter(id => id != null) : null;
+        if (requested) {
+          const set = new Set(requested);
+          normals = normals.filter(w => set.has(w.id));
+        }
         if (normals.length <= 1) {
           sendResponse({ ok: true, merged: 0, windows: normals.length });
           break;
         }
-        // Target = the window with the most tabs, so we move the fewest tabs.
+        // Target = the selected window with the most tabs, so we move the fewest.
         let target = normals[0];
         for (const w of normals) if (w.tabs.length > target.tabs.length) target = w;
 
@@ -904,6 +1063,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         const projectTabs  = Object.values(state.tabs).filter(t => t.projectId === projectId && t.liveTabId === null);
         if (!projectTabs.length) { sendResponse({ ok: true, note: 'No closed tabs to restore' }); break; }
 
+        const restoreStart = Date.now();
         const layout = state.windowLayouts[projectId];
         if (layout?.windows?.length && state.settings.restoreWindowLayout) {
           for (const win of layout.windows) {
@@ -916,6 +1076,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
               if (state.tabs[entryId]) {
                 state.tabs[entryId].liveTabId    = ct.id;
                 state.tabs[entryId].liveWindowId = newWin.id;
+                pendingLoads.set(ct.id, { entryId, startAt: restoreStart, isRestore: true });
               }
             });
           }
@@ -924,6 +1085,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           const ct    = await chrome.tabs.create({ url: first.url });
           first.liveTabId    = ct.id;
           first.liveWindowId = ct.windowId;
+          pendingLoads.set(ct.id, { entryId: first.id, startAt: restoreStart, isRestore: true });
         } else {
           const urls   = projectTabs.map(t => t.url).slice(0, 50);
           const newWin = await chrome.windows.create({ url: urls });
@@ -931,6 +1093,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
             if (projectTabs[i]) {
               projectTabs[i].liveTabId    = ct.id;
               projectTabs[i].liveWindowId = newWin.id;
+              pendingLoads.set(ct.id, { entryId: projectTabs[i].id, startAt: restoreStart, isRestore: true });
             }
           });
         }
@@ -974,6 +1137,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         for (const entry of Object.values(state.tabs)) {
           entry.liveTabId    = null;
           entry.liveWindowId = null;
+          clearNotification(entry);
         }
         await commitSave();
 
@@ -986,7 +1150,16 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
       // ── Settings ──────────────────────────────────────────────────────────
       case 'updateSettings': {
-        state.settings = { ...state.settings, ...msg.settings };
+        const incoming = { ...msg.settings };
+        if ('keepThreshold' in incoming) {
+          const n = Math.round(Number(incoming.keepThreshold));
+          incoming.keepThreshold = Number.isFinite(n) ? Math.min(20, Math.max(1, n)) : DEFAULT_SETTINGS.keepThreshold;
+        }
+        if ('spotlightResultLimit' in incoming) {
+          const n = Math.round(Number(incoming.spotlightResultLimit));
+          incoming.spotlightResultLimit = Number.isFinite(n) ? Math.min(50, Math.max(1, n)) : DEFAULT_SETTINGS.spotlightResultLimit;
+        }
+        state.settings = { ...state.settings, ...incoming };
         await commitSave();
         sendResponse({ ok: true });
         break;
@@ -1023,6 +1196,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         }
         // No need to persist every hover; debounce via schedSave
         schedSave();
+        updateActionBadge(); // reflect the new active project on the icon immediately
         sendResponse({ ok: true });
         break;
       }
@@ -1051,6 +1225,7 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   await loadState();
   await syncLiveTabs();
   await disableSidePanelClick();
+  await updateActionBadge();
   console.log(`[Tabosaurus] ${reason === 'install' ? 'Installed' : 'Updated'}. ${Object.keys(state.tabs).length} tabs tracked.`);
 });
 
@@ -1058,10 +1233,12 @@ chrome.runtime.onStartup.addListener(async () => {
   await loadState();
   await syncLiveTabs();
   await disableSidePanelClick();
+  await updateActionBadge();
   console.log(`[Tabosaurus] Started. ${Object.keys(state.tabs).length} tab entries loaded.`);
 });
 
 // Self-init in case the service worker wakes without going through the above
 (async () => {
   if (!state) await loadState();
+  await updateActionBadge();
 })();

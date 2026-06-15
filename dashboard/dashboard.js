@@ -20,6 +20,7 @@ let moveMenuOpen = false;
 let projMenuOpen = false;
 let colorPickOpen = false;
 let groupBy      = 'none';    // 'none' | 'name' | 'kind' | 'domain' | 'date'
+let collapsedGroups = new Set(); // Set of `${groupBy}:${groupName}` keys
 
 // drag state
 let dragTabIds   = [];        // IDs being dragged (selected, or solo)
@@ -103,6 +104,7 @@ function wireUI() {
     const btn = e.target.closest('[data-group]');
     if (!btn) return;
     groupBy = btn.dataset.group;
+    collapsedGroups.clear();
     document.querySelectorAll('#groupby-ctrl .seg-opt').forEach(el => {
       el.classList.toggle('active',   el === btn);
       el.classList.toggle('inactive', el !== btn);
@@ -117,6 +119,7 @@ function wireUI() {
   document.getElementById('bulk-close-btn').addEventListener('click', bulkClose);
   document.getElementById('bulk-remove').addEventListener('click', bulkRemove);
   document.getElementById('bulk-move').addEventListener('click', showMoveMenu);
+  document.getElementById('bulk-merge-windows').addEventListener('click', bulkMergeWindows);
 
   // Merge duplicates / close safely
   document.getElementById('btn-merge-dupes').addEventListener('click', mergeDuplicates);
@@ -447,6 +450,9 @@ function renderTabRows() {
   // Group the tabs
   const groups = buildGroups(tabs, groupBy);
   for (const [groupName, groupTabs] of groups) {
+    const collapseKey = `${groupBy}:${groupName}`;
+    const isCollapsed = collapsedGroups.has(collapseKey);
+
     const groupIds = groupTabs.map(t => t.id);
     const selCount = groupIds.filter(id => selected.has(id)).length;
     const allSel   = selCount === groupIds.length && groupIds.length > 0;
@@ -455,13 +461,22 @@ function renderTabRows() {
     // Group header
     const hdr = document.createElement('div');
     hdr.className = 'group-header';
+    hdr.style.cursor = 'pointer';
+
+    // Collapse chevron
+    const chevron = document.createElement('span');
+    chevron.className = `group-chevron${isCollapsed ? ' collapsed' : ''}`;
+    chevron.innerHTML = `<svg viewBox="0 0 10 10" width="10" height="10"><path d="M2 3.5 L5 6.5 L8 3.5" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    chevron.title = isCollapsed ? 'Expand group' : 'Collapse group';
+    hdr.appendChild(chevron);
 
     // Group checkbox
     const chk = document.createElement('div');
     chk.className = `group-check${allSel ? ' checked' : someSel ? ' partial' : ''}`;
     chk.innerHTML = allSel ? '✓' : someSel ? '−' : '';
     chk.title = allSel ? 'Deselect group' : 'Select all in group';
-    chk.addEventListener('click', () => {
+    chk.addEventListener('click', e => {
+      e.stopPropagation();
       if (allSel) groupIds.forEach(id => selected.delete(id));
       else        groupIds.forEach(id => selected.add(id));
       renderTabRows();
@@ -482,8 +497,17 @@ function renderTabRows() {
     line.className = 'group-header-line';
     hdr.appendChild(line);
 
+    // Toggle collapse on header click
+    hdr.addEventListener('click', () => {
+      if (collapsedGroups.has(collapseKey)) collapsedGroups.delete(collapseKey);
+      else collapsedGroups.add(collapseKey);
+      renderTabRows();
+    });
+
     container.appendChild(hdr);
-    for (const tab of groupTabs) container.appendChild(buildTabRow(tab));
+    if (!isCollapsed) {
+      for (const tab of groupTabs) container.appendChild(buildTabRow(tab));
+    }
   }
 }
 
@@ -688,6 +712,16 @@ function renderBulkBar() {
   const cnt = document.getElementById('bulk-count');
   bar.classList.toggle('hidden', selected.size === 0);
   cnt.textContent = `${selected.size} selected`;
+
+  // "Merge windows" only makes sense when the selection spans 2+ live windows.
+  const mw = document.getElementById('bulk-merge-windows');
+  if (mw) {
+    const winCount = selectedWindowIds().length;
+    mw.disabled = winCount < 2;
+    mw.style.opacity = winCount < 2 ? '0.4' : '';
+    mw.style.cursor  = winCount < 2 ? 'not-allowed' : 'pointer';
+    mw.textContent = winCount >= 2 ? `Merge ${winCount} windows` : 'Merge windows';
+  }
 }
 
 function toggleSelect(id) {
@@ -744,6 +778,33 @@ async function bulkAssign(toProjectId) {
   if (!selected.size) return;
   await chrome.runtime.sendMessage({ type: 'assignTabs', tabEntryIds: [...selected], toProjectId });
   selected.clear();
+}
+
+// Distinct live windows spanned by the current selection (saved tabs have no window).
+function selectedWindowIds() {
+  const ids = new Set();
+  for (const id of selected) {
+    const t = state.tabs[id];
+    if (t && t.liveTabId !== null && t.liveWindowId != null) ids.add(t.liveWindowId);
+  }
+  return [...ids];
+}
+
+async function bulkMergeWindows() {
+  const windowIds = selectedWindowIds();
+  if (windowIds.length < 2) {
+    alert('Select tabs from at least two different windows to merge them.');
+    return;
+  }
+  const resp = await chrome.runtime.sendMessage({ type: 'mergeWindows', windowIds });
+  selected.clear();
+  if (resp?.ok && resp.merged > 0) {
+    const s = document.getElementById('status-text');
+    if (s) {
+      s.innerHTML = `<span style="color:var(--green)">✓</span> Merged ${windowIds.length} windows into one`;
+      setTimeout(renderStatusBar, 3000);
+    }
+  }
 }
 
 // ─── Stats view ───────────────────────────────────────────────────────────────
@@ -1197,6 +1258,7 @@ const CHANGELOG = [
     date: 'Jun 2026',
     tag: 'Latest',
     items: [
+      'Merge windows — select tabs across windows and combine those windows into one',
       'Backup & Restore — export all data as JSON and import it back (replace or merge)',
       'Renamed internally from YATM to Tabosaurus',
     ],
@@ -1248,9 +1310,14 @@ const SETTINGS_SPEC = [
     { key: 'focusExistingTab',     label: 'Focus existing tab',          desc: 'Jump to an already-open tab instead of duplicating it.',                     kind: 'toggle' },
     { key: 'openSideBySide',       label: '"Open side by side" helper',  desc: 'Snap selected tabs into tiled windows for comparison.',                      kind: 'toggle' },
     { key: 'confirmBulkClose',     label: 'Confirm before bulk close',   desc: 'Ask before closing multiple tabs in one action.',                            kind: 'toggle' },
+    { key: 'keepThreshold',        label: 'Keep after N opens',          desc: "Closing a tab saves it once you've opened it this many times. Pinned or filed tabs are always kept.",
+      kind: 'stepper', min: 1, max: 20, fallback: 3 },
+    { key: 'spotlightResultLimit', label: 'Spotlight default results',    desc: 'How many tabs to show in spotlight when there is no search query.',
+      kind: 'stepper', min: 1, max: 50, fallback: 10 },
+    { key: 'flagNotificationTabs', label: 'Flag tabs needing attention',  desc: 'Pin tabs with an unread badge in their title or playing audio to the top of spotlight.', kind: 'toggle' },
   ]},
   { group: 'Appearance', items: [
-    { key: 'sidebarCollapsed',     label: 'Sidebar collapsed by default', desc: 'Start each session with the rail minimized.',                               kind: 'toggle' },
+    { key: 'pageIndicator',        label: 'On-page project indicator',    desc: 'Show a small pill in the corner of every page marking the active project. Reload open tabs to apply.', kind: 'toggle' },
   ]},
 ];
 
@@ -1422,6 +1489,37 @@ function buildSettingRow(item) {
       seg.appendChild(btn);
     }
     row.appendChild(seg);
+  } else if (item.kind === 'stepper') {
+    const min = item.min ?? 1;
+    const max = item.max ?? 99;
+    let cur = Number.isFinite(val) ? val : (item.fallback ?? min);
+    cur = Math.min(max, Math.max(min, Math.round(cur)));
+
+    const stepper = document.createElement('div');
+    stepper.className = 'stepper-ctrl';
+    const dec = document.createElement('button');
+    dec.className = 'stepper-btn'; dec.textContent = '−';
+    const num = document.createElement('span');
+    num.className = 'stepper-val'; num.textContent = cur;
+    const inc = document.createElement('button');
+    inc.className = 'stepper-btn'; inc.textContent = '+';
+
+    const apply = async (next) => {
+      const clamped = Math.min(max, Math.max(min, next));
+      if (clamped === cur) return;
+      cur = clamped;
+      num.textContent = cur;
+      dec.disabled = cur <= min;
+      inc.disabled = cur >= max;
+      await chrome.runtime.sendMessage({ type: 'updateSettings', settings: { [item.key]: cur } });
+    };
+    dec.addEventListener('click', () => apply(cur - 1));
+    inc.addEventListener('click', () => apply(cur + 1));
+    dec.disabled = cur <= min;
+    inc.disabled = cur >= max;
+
+    stepper.appendChild(dec); stepper.appendChild(num); stepper.appendChild(inc);
+    row.appendChild(stepper);
   }
   return row;
 }

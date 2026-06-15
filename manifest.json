@@ -13,6 +13,13 @@
   "side_panel": {
     "default_path": "sidebar/sidebar.html"
   },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["page-indicator.js"],
+      "run_at": "document_idle"
+    }
+  ],
   "action": {
     "default_title": "Tabosaurus",
     "default_icon": {
@@ -35,6 +42,20 @@
         "mac":      "Alt+Shift+D"
       },
       "description": "Open full-page dashboard"
+    },
+    "cycle-project-next": {
+      "suggested_key": {
+        "default":  "Alt+Shift+Period",
+        "mac":      "Alt+Shift+Period"
+      },
+      "description": "Switch to next project"
+    },
+    "cycle-project-prev": {
+      "suggested_key": {
+        "default":  "Alt+Shift+Comma",
+        "mac":      "Alt+Shift+Comma"
+      },
+      "description": "Switch to previous project"
     }
   },
   "icons": {

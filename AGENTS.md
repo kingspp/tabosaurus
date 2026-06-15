@@ -14,6 +14,7 @@ The real, active codebase is this **`tabosaurus/`** folder, which is the git rep
 - The three UI folders (`sidebar/`, `dashboard/`, `spotlight/`) are **thin clients**. They `getState`, render, listen for `chrome.storage.onChanged`, and send messages. They never write storage directly.
 - The defining feature is the **history-vs-saved differentiator** in `background.js`: a closed Inbox tab is discarded as transient history unless the user signalled intent (filed into a project / pinned) or keeps reopening it (frequency ≥ `keepThreshold`, default 3). Don't regress this — `tests/lifecycle.test.js` guards it.
 - Users own their data via **Export/Import JSON** (`exportData` / `importData` handlers, surfaced in the dashboard Settings → "Backup & Restore"). Import offers **replace** or **merge**. There is intentionally **no** automatic cross-version data migration — JSON backup is the supported path.
+- **Merge windows** (`mergeWindows`, dashboard bulk bar) consolidates the windows spanned by the multi-selected tabs into one via `chrome.tabs.move`. It's selection-scoped and explicit — windows are layout, so the manager never reorganizes them on its own.
 
 ## Setup, run, test
 

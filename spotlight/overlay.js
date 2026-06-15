@@ -30,7 +30,7 @@
   }
 
   const COMMANDS = [
-    { glyph: '⇥',  label: 'Switch to next project',  kbd: '',     action: 'switchProject'   },
+    { glyph: '⇄',  label: 'Switch project',           kbd: '⌥⇧.', action: 'switchProject'   },
     { glyph: '❏',  label: 'Open side by side',        kbd: '',     action: 'sideBySide'      },
     { glyph: '+',  label: 'New project',               kbd: '',     action: 'newProject'      },
     { glyph: '▦',  label: 'Open dashboard',            kbd: '⌥⇧D', action: 'openDashboard'   },
@@ -171,6 +171,14 @@
       background: var(--accent-bg);
       box-shadow: inset 2px 0 0 var(--accent-side);
     }
+    /* Suppress CSS :hover highlight until the user actually moves the mouse.
+       .no-hover is added on open and removed on the first mousemove. */
+    #spotlight.no-hover .nav-row:hover {
+      background: transparent;
+      box-shadow: none;
+    }
+    #spotlight.no-hover .nav-row:hover .tab-close { display: none; }
+    #spotlight.no-hover .tab-close:hover { background: transparent; color: var(--text-muted); }
 
     /* tab rows */
     .tab-fav {
@@ -195,6 +203,15 @@
       font: 500 10px var(--mono); min-width: 46px; justify-content: flex-end;
     }
     .state-dot { width: 5px; height: 5px; border-radius: 50%; }
+
+    /* notification badges (Needs attention) */
+    .notif-label { color: #e07a8a; }
+    .notif-badge {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 18px; height: 18px; padding: 0 6px; border-radius: 9px;
+      background: #e0556f; color: #fff; font: 500 11px var(--mono); flex: none;
+    }
+    .notif-audio { color: #e07a8a; font-size: 15px; flex: none; }
 
     /* history rows */
     .hist-icon {
@@ -269,6 +286,10 @@
       <kbd class="esc-hint">esc</kbd>
     </div>
     <div id="results-wrap">
+      <div id="notif-section" class="hidden">
+        <div class="section-label notif-label">⦿ Needs attention</div>
+        <div id="notif-list"></div>
+      </div>
       <div id="tabs-section">
         <div class="section-label" id="tabs-label">Recent tabs</div>
         <div id="tabs-list"></div>
@@ -342,6 +363,9 @@
     input.placeholder = 'Search tabs, history, commands…';
     query = '';
     root.getElementById('results-wrap').classList.remove('hidden');
+    // Restore sections the project picker may have hidden.
+    root.getElementById('commands-section').classList.remove('hidden');
+    root.getElementById('tabs-label').textContent = 'Recent tabs';
     root.querySelector('.footer-bar').innerHTML =
       '<span class="hint"><kbd>↑</kbd><kbd>↓</kbd> navigate</span>' +
       '<span class="hint"><kbd>↵</kbd> open</span>' +
@@ -350,6 +374,72 @@
       '<span id="result-count" class="count"></span>';
     selIdx = 0;
     updateResults();
+  }
+
+  // ── Project picker (Switch project) ─────────────────────────────────────────
+  function enterProjectPicker() {
+    subMode = { kind: 'projectPicker' };
+    const glyph = root.querySelector('.search-glyph');
+    glyph.className = 'sub-label';
+    glyph.textContent = 'Switch to:';
+    const input = root.getElementById('query');
+    input.value = '';
+    input.placeholder = 'Filter projects…';
+    input.focus();
+    query = '';
+    // Show only the project list; hide the other result sections.
+    ['notif-section', 'bookmarks-section', 'history-section', 'search-section', 'commands-section']
+      .forEach(id => root.getElementById(id).classList.add('hidden'));
+    root.getElementById('tabs-label').textContent = 'Switch to project';
+    root.querySelector('.footer-bar').innerHTML =
+      '<span class="hint"><kbd>↑</kbd><kbd>↓</kbd> navigate</span>' +
+      '<span class="hint"><kbd>↵</kbd> switch</span>' +
+      '<span class="hint"><kbd>esc</kbd> cancel</span>';
+    selIdx = 0;
+    renderProjectPicker();
+  }
+
+  function renderProjectPicker() {
+    const list = root.getElementById('tabs-list');
+    list.innerHTML = '';
+    const q = query.trim().toLowerCase();
+    const active = tabosaurusState?.viewedProjectId;
+    const projs = (tabosaurusState?.projectOrder || [])
+      .map(id => tabosaurusState.projects[id])
+      .filter(Boolean)
+      .filter(p => !q || p.name.toLowerCase().includes(q));
+    if (!projs.length) {
+      list.innerHTML = '<div class="tab-url-text" style="padding:12px 14px">No projects match.</div>';
+      return;
+    }
+    projs.forEach(p => {
+      const count = Object.values(tabosaurusState.tabs).filter(t => t.projectId === p.id).length;
+      const isActive = p.id === active;
+      const row = document.createElement('div');
+      row.className = 'tab-row nav-row';
+      row.dataset.type = 'project';
+      row.dataset.id = p.id;
+      const dot = document.createElement('div');
+      dot.className = 'tab-fav';
+      dot.style.background = p.color || '#4aa3e8';
+      row.appendChild(dot);
+      const body = document.createElement('div');
+      body.className = 'tab-body';
+      body.innerHTML = `
+        <div class="tab-title-text">${esc(p.name)}${isActive ? ' · current' : ''}</div>
+        <div class="tab-url-text">${count} tab${count === 1 ? '' : 's'}</div>`;
+      row.appendChild(body);
+      row.addEventListener('click', () => pickProject(p.id));
+      row.addEventListener('mouseenter', () => { if (!mouseHasMoved) return; selIdx = navRows().indexOf(row); highlightSel(); });
+      list.appendChild(row);
+    });
+    selIdx = Math.min(selIdx, projs.length - 1);
+    highlightSel();
+  }
+
+  async function pickProject(projId) {
+    await sendMsg({ type: 'setViewedProject', projectId: projId });
+    close();
   }
 
   function esc(s) {
@@ -412,6 +502,7 @@
     const tabs = Object.values(tabosaurusState.tabs);
     const q = query.trim().toLowerCase();
     if (!q) {
+      const limit = tabosaurusState?.settings?.spotlightResultLimit ?? 10;
       return tabs
         .sort((a, b) => {
           const aLive = a.liveTabId !== null ? 1 : 0;
@@ -419,7 +510,7 @@
           if (bLive !== aLive) return bLive - aLive;
           return (b.lastActiveAt ?? b.addedAt) - (a.lastActiveAt ?? a.addedAt);
         })
-        .slice(0, 10);
+        .slice(0, limit);
     }
     const scored = [];
     for (const tab of tabs) {
@@ -430,6 +521,63 @@
       }
     }
     return scored.sort((a, b) => a.score - b.score).slice(0, 12).map(s => s.tab);
+  }
+
+  // ── Notification tabs (Needs attention) ────────────────────────────────────────
+  // Live tabs with an unread badge in the title or playing audio. Only surfaced
+  // when the user hasn't typed a query and the setting is enabled.
+  function getNotificationTabs() {
+    if (!tabosaurusState?.settings?.flagNotificationTabs) return [];
+    if (query.trim()) return [];
+    if (!tabosaurusState?.tabs) return [];
+    return Object.values(tabosaurusState.tabs)
+      .filter(t => t.liveTabId !== null && ((t.unreadCount || 0) > 0 || t.audible))
+      .sort((a, b) => (b.unreadCount || 0) - (a.unreadCount || 0))
+      .slice(0, 8);
+  }
+
+  function notifIndicator(tab) {
+    if ((tab.unreadCount || 0) > 0) {
+      return `<span class="notif-badge">${tab.unreadCount > 99 ? '99+' : tab.unreadCount}</span>`;
+    }
+    return `<span class="notif-audio" title="Playing audio">♪</span>`;
+  }
+
+  function renderNotificationResults(tabs) {
+    const section = root.getElementById('notif-section');
+    const list    = root.getElementById('notif-list');
+    list.innerHTML = '';
+    if (!tabs.length) { section.classList.add('hidden'); return; }
+    section.classList.remove('hidden');
+    tabs.forEach(tab => {
+      const proj = tabosaurusState?.projects?.[tab.projectId];
+      const row  = document.createElement('div');
+      row.className = 'tab-row nav-row';
+      row.dataset.type = 'tab';
+      row.dataset.id   = tab.id;
+      row.appendChild(faviconEl(tab.favIconUrl, tab.letter, tab.cb, tab.cf));
+      const body = document.createElement('div');
+      body.className = 'tab-body';
+      body.innerHTML = `
+        <div class="tab-title-text">${esc(tab.title || tab.url || '(no title)')}</div>
+        <div class="tab-url-text">${esc(shortUrl(tab.url))}</div>`;
+      const meta = document.createElement('div');
+      meta.className = 'tab-meta';
+      meta.innerHTML = `
+        ${proj ? `<div class="proj-tag"><span class="proj-dot" style="background:${proj.color}"></span>${esc(proj.name)}</div>` : ''}
+        ${notifIndicator(tab)}`;
+      const closeBtn = document.createElement('button');
+      closeBtn.className = 'tab-close';
+      closeBtn.title = 'Close tab';
+      closeBtn.textContent = '×';
+      closeBtn.addEventListener('click', e => { e.stopPropagation(); closeTabEntry(tab.id); });
+      row.appendChild(body);
+      row.appendChild(meta);
+      row.appendChild(closeBtn);
+      row.addEventListener('click', () => jumpToTab(tab.id));
+      row.addEventListener('mouseenter', () => { if (!mouseHasMoved) return; selIdx = navRows().indexOf(row); highlightSel(); });
+      list.appendChild(row);
+    });
   }
 
   function renderTabResults(tabs) {
@@ -594,7 +742,7 @@
       <div class="search-icon">⌕</div>
       <span class="search-label">Search Google for <em>${esc(q)}</em></span>`;
     row.addEventListener('click', () => { openUrl(`https://www.google.com/search?q=${encodeURIComponent(q)}`); close(); });
-    row.addEventListener('mouseenter', () => { selIdx = navRows().indexOf(row); highlightSel(); });
+    row.addEventListener('mouseenter', () => { if (!mouseHasMoved) return; selIdx = navRows().indexOf(row); highlightSel(); });
     list.appendChild(row);
   }
 
@@ -616,11 +764,16 @@
 
   // ── Update results ────────────────────────────────────────────────────────────
   function updateResults() {
-    const tabResults = getTabResults();
+    const notifTabs = getNotificationTabs();
+    const notifIds  = new Set(notifTabs.map(t => t.id));
+    const tabResults = getTabResults().filter(t => !notifIds.has(t.id));
+    const sxsEnabled = tabosaurusState?.settings?.openSideBySide !== false;
     const cmdResults = COMMANDS.filter(c =>
-      !query.trim() || c.label.toLowerCase().includes(query.toLowerCase())
+      (c.action !== 'sideBySide' || sxsEnabled) &&
+      (!query.trim() || c.label.toLowerCase().includes(query.toLowerCase()))
     );
 
+    renderNotificationResults(notifTabs);
     renderTabResults(tabResults);
     renderCommandResults(cmdResults);
     renderSearchRow(query.trim());
@@ -653,7 +806,26 @@
       return;
     }
 
-    // In sub-mode: Enter confirms, all other nav is suppressed
+    // Project picker sub-mode: arrows navigate, Enter switches.
+    if (subMode?.kind === 'projectPicker') {
+      const rows = navRows();
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        selIdx = Math.min(selIdx + 1, rows.length - 1);
+        highlightSel(); scrollSelIntoView();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        selIdx = Math.max(selIdx - 1, 0);
+        highlightSel(); scrollSelIntoView();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        const row = rows[selIdx];
+        if (row?.dataset.type === 'project') pickProject(row.dataset.id);
+      }
+      return;
+    }
+
+    // Freeform sub-mode (e.g. New project): Enter confirms, other nav suppressed.
     if (subMode) {
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -719,6 +891,8 @@
 
   async function runCommand(action) {
     switch (action) {
+      case 'switchProject':
+        enterProjectPicker(); break;
       case 'openDashboard':
         await sendMsg({ type: 'openDashboard' }); close(); break;
       case 'closeSafely':
@@ -737,6 +911,11 @@
         if (extraTabs === 0) { alert('No duplicate tabs found.'); break; }
         const ok = confirm(`Merge ${extraTabs} duplicate tab entr${extraTabs === 1 ? 'y' : 'ies'} across ${dupUrls} URL${dupUrls === 1 ? '' : 's'}?\n\nThe most recently active copy of each URL will be kept.`);
         if (ok) { await sendMsg({ type: 'mergeDuplicates' }); close(); }
+        break;
+      }
+      case 'sideBySide': {
+        await sendMsg({ type: 'splitCurrentTab' });
+        close();
         break;
       }
       default: break;
@@ -758,12 +937,15 @@
     input.focus();
 
     input.addEventListener('input', () => {
-      if (subMode) return; // sub-mode owns the input; don't trigger search
+      if (subMode?.kind === 'projectPicker') { query = input.value; selIdx = 0; renderProjectPicker(); return; }
+      if (subMode) return; // freeform sub-mode owns the input; don't trigger search
       query = input.value; selIdx = 0; updateResults();
     });
     panel.addEventListener('keydown', handleKey);
 
-    host.addEventListener('mousemove', () => { mouseHasMoved = true; }, { once: true });
+    mouseHasMoved = false;
+    panel.classList.add('no-hover');
+    host.addEventListener('mousemove', () => { mouseHasMoved = true; panel.classList.remove('no-hover'); }, { once: true });
 
     panel.addEventListener('mousedown', e => e.stopPropagation());
     host.addEventListener('mousedown', () => close());

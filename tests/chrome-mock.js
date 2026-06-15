@@ -130,6 +130,15 @@ export function installChrome({ liveTabs = [] } = {}) {
         calls.tabsRemove.push(arr);
         for (const id of arr) openTabs.delete(id);
       },
+      async move(ids, moveProps) {
+        const arr = [].concat(ids);
+        calls.tabsMove.push({ ids: arr, ...moveProps });
+        for (const id of arr) {
+          const t = openTabs.get(id);
+          if (t && moveProps.windowId != null) t.windowId = moveProps.windowId;
+        }
+        return arr.map(id => openTabs.get(id)).filter(Boolean);
+      },
       onCreated:   { addListener: addListener(listeners.tabsOnCreated) },
       onUpdated:   { addListener: addListener(listeners.tabsOnUpdated) },
       onRemoved:   { addListener: addListener(listeners.tabsOnRemoved) },
@@ -159,6 +168,19 @@ export function installChrome({ liveTabs = [] } = {}) {
       async get(id) {
         calls.windowsGet.push(id);
         return { id, left: 0, top: 0, width: 1280, height: 800 };
+      },
+      async getAll(opts = {}) {
+        calls.windowsGetAll.push(opts);
+        // Group currently-open tabs by their windowId into normal windows.
+        const byWin = new Map();
+        for (const t of openTabs.values()) {
+          if (!byWin.has(t.windowId)) byWin.set(t.windowId, []);
+          byWin.get(t.windowId).push(t);
+        }
+        return [...byWin.entries()].map(([id, tabs]) => ({
+          id, type: 'normal',
+          tabs: opts.populate ? tabs : undefined,
+        }));
       },
     },
 
@@ -210,14 +232,14 @@ export async function importBackground() {
  * Send a message to the background's onMessage handler and resolve with the
  * value it passes to sendResponse. Mirrors chrome.runtime.sendMessage.
  */
-export function send(mock, msg) {
+export function send(mock, msg, sender = { id: 'test' }) {
   return new Promise((resolve, reject) => {
     let settled = false;
     const sendResponse = (resp) => { if (!settled) { settled = true; resolve(resp); } };
     const handlers = mock.listeners.onMessage;
     if (!handlers.length) return reject(new Error('No onMessage handler registered'));
     // background.js registers exactly one handler.
-    try { handlers[0](msg, { id: 'test' }, sendResponse); }
+    try { handlers[0](msg, sender, sendResponse); }
     catch (e) { reject(e); }
     // Safety: fail loudly if the handler never responds.
     setTimeout(() => { if (!settled) reject(new Error(`No response for message: ${msg.type}`)); }, 2000).unref?.();

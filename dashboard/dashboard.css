@@ -665,6 +665,26 @@ html, body {
 .seg-opt.active { background: rgba(255,255,255,0.1); color: var(--text); }
 .seg-opt.inactive { background: transparent; color: var(--text-muted); }
 
+/* Stepper */
+.stepper-ctrl {
+  display: flex; align-items: center; gap: 2px; padding: 2px;
+  border-radius: 9px; background: rgba(255,255,255,0.05);
+  flex: none;
+}
+.stepper-btn {
+  width: 26px; height: 26px; border: none;
+  border-radius: 7px; background: transparent;
+  color: var(--text); font: 500 16px var(--font);
+  line-height: 1; cursor: pointer;
+  transition: background 0.1s, color 0.1s;
+}
+.stepper-btn:hover:not(:disabled) { background: rgba(255,255,255,0.1); }
+.stepper-btn:disabled { color: var(--text-muted); opacity: 0.4; cursor: default; }
+.stepper-val {
+  min-width: 26px; text-align: center;
+  font: 600 13px var(--mono); color: var(--text);
+}
+
 /* Kbd display */
 .kbd-display {
   display: inline-flex; align-items: center; justify-content: center;
@@ -801,6 +821,16 @@ html, body {
   color: var(--text-muted);
   user-select: none;
 }
+.group-header:hover { color: var(--text-sub); }
+.group-chevron {
+  display: flex;
+  align-items: center;
+  color: var(--text-muted);
+  transition: transform 0.15s ease, color 0.1s;
+  flex-shrink: 0;
+}
+.group-header:hover .group-chevron { color: var(--text-sub); }
+.group-chevron.collapsed { transform: rotate(-90deg); }
 .group-header-line {
   flex: 1;
   height: 1px;

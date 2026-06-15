@@ -17,6 +17,7 @@
 | Open dashboard | **Ctrl+Shift+D** (or click Dashboard in sidebar) |
 | New project | Click **+** in sidebar |
 | Move tabs to a project | Dashboard → select rows → Move to project |
+| Merge windows into one | Dashboard → select tabs from 2+ windows → Merge windows |
 | Close everything safely | Dashboard bottom bar → ⏻ Close everything safely |
 | Back up / restore data | Dashboard → Settings → Backup & Restore → Export / Import JSON |
 

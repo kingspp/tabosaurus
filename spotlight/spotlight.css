@@ -236,6 +236,23 @@ html, body {
   border-radius: 50%;
 }
 
+/* notification badges (Needs attention) */
+.notif-label { color: #e07a8a; }
+.notif-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: #e0556f;
+  color: #fff;
+  font: 500 11px var(--mono);
+  flex: none;
+}
+.notif-audio { color: #e07a8a; font-size: 15px; flex: none; }
+
 /* ── History row ── */
 .hist-row {
   display: flex;

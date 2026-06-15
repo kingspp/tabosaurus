@@ -2,7 +2,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { boot, send, getState } from './chrome-mock.js';
+import { boot, send, getState, fire } from './chrome-mock.js';
 import { entry, state } from './fixtures.js';
 
 test('closeSafely snapshots window layout, detaches every entry, closes tabs', async () => {
@@ -66,6 +66,58 @@ test('restoreProject rebuilds saved window layout when one exists', async () => 
   assert.equal(w.width, 800);
   const s = await getState(mock);
   assert.notEqual(s.tabs.t1.liveTabId, null, 'entries relinked to restored tabs');
+});
+
+test('restoreProject records restore timing on lazy restore', async () => {
+  const fix = state({
+    projects: [{ id: 'p1', name: 'Work' }],
+    tabs: [entry({ id: 't1', projectId: 'p1', url: 'https://a', liveTabId: null, firstLoadMs: 800 })],
+  });
+  const mock = await boot({ fixture: fix });
+  await send(mock, { type: 'restoreProject', projectId: 'p1' });
+
+  // One tab was opened; get its chrome id
+  assert.equal(mock.calls.tabsCreate.length, 1);
+  const s0 = await getState(mock);
+  const newTabId = s0.tabs.t1.liveTabId;
+  assert.notEqual(newTabId, null);
+
+  // Simulate the tab finishing its load
+  await fire(mock, 'onUpdated', newTabId, { status: 'complete' }, { id: newTabId, windowId: 1, url: 'https://a', title: 'A' });
+
+  const s = await getState(mock);
+  assert.equal(s.tabs.t1.restoreCount, 1, 'restoreCount incremented');
+  assert.ok(s.tabs.t1.restoreLoadMs != null, 'restoreLoadMs recorded');
+});
+
+test('restoreProject records restore timing for all tabs in window layout', async () => {
+  const fix = state({
+    projects: [{ id: 'p1', name: 'Work' }],
+    tabs: [
+      entry({ id: 't1', projectId: 'p1', url: 'https://a', liveTabId: null, firstLoadMs: 900 }),
+      entry({ id: 't2', projectId: 'p1', url: 'https://b', liveTabId: null, firstLoadMs: 700 }),
+    ],
+    windowLayouts: {
+      p1: { windows: [{ tabIds: ['t1', 't2'], bounds: null }] },
+    },
+  });
+  const mock = await boot({ fixture: fix });
+  await send(mock, { type: 'restoreProject', projectId: 'p1' });
+
+  const s0 = await getState(mock);
+  const id1 = s0.tabs.t1.liveTabId;
+  const id2 = s0.tabs.t2.liveTabId;
+  assert.notEqual(id1, null);
+  assert.notEqual(id2, null);
+
+  await fire(mock, 'onUpdated', id1, { status: 'complete' }, { id: id1, windowId: 1, url: 'https://a', title: 'A' });
+  await fire(mock, 'onUpdated', id2, { status: 'complete' }, { id: id2, windowId: 1, url: 'https://b', title: 'B' });
+
+  const s = await getState(mock);
+  assert.equal(s.tabs.t1.restoreCount, 1, 't1 restoreCount');
+  assert.ok(s.tabs.t1.restoreLoadMs != null, 't1 restoreLoadMs');
+  assert.equal(s.tabs.t2.restoreCount, 1, 't2 restoreCount');
+  assert.ok(s.tabs.t2.restoreLoadMs != null, 't2 restoreLoadMs');
 });
 
 test('restoreProject is a no-op when the project has no closed tabs', async () => {

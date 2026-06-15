@@ -11,7 +11,35 @@ test('updateSettings merges over existing settings', async () => {
   const s = await getState(mock);
   assert.equal(s.settings.keepThreshold, 5);
   assert.equal(s.settings.theme, 'dark');
-  assert.equal(s.settings.routingMode, 'inbox', 'untouched defaults preserved');
+  assert.equal(s.settings.routingMode, 'project', 'untouched defaults preserved (active-project is the default)');
+});
+
+test('updateSettings clamps keepThreshold to a valid integer', async () => {
+  const mock = await boot();
+  await send(mock, { type: 'updateSettings', settings: { keepThreshold: 999 } });
+  assert.equal((await getState(mock)).settings.keepThreshold, 20, 'clamped to max');
+  await send(mock, { type: 'updateSettings', settings: { keepThreshold: 0 } });
+  assert.equal((await getState(mock)).settings.keepThreshold, 1, 'clamped to min');
+  await send(mock, { type: 'updateSettings', settings: { keepThreshold: 'abc' } });
+  assert.equal((await getState(mock)).settings.keepThreshold, 3, 'falls back to default on garbage');
+});
+
+test('one-time routing migration flips legacy Inbox-first installs to active-project', async () => {
+  // Legacy install: explicitly Inbox-first, no migration flag yet.
+  const fix = state({ settings: { routingMode: 'inbox' } });
+  delete fix.routingDefaultV2;
+  const mock = await boot({ fixture: fix });
+  const s = await getState(mock);
+  assert.equal(s.settings.routingMode, 'project', 'flipped to active-project once');
+  assert.equal(s.routingDefaultV2, true, 'migration marked done');
+});
+
+test('routing migration runs only once — respects a later switch back to Inbox', async () => {
+  // User already migrated, then deliberately chose Inbox-first again.
+  const fix = state({ settings: { routingMode: 'inbox' } });
+  fix.routingDefaultV2 = true;
+  const mock = await boot({ fixture: fix });
+  assert.equal((await getState(mock)).settings.routingMode, 'inbox', 'choice preserved');
 });
 
 test('loadState always guarantees an Inbox even if the stored state lacks one', async () => {

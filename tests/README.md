@@ -76,6 +76,7 @@ Guidelines: assert both resulting **state** and **side effects**; make sure the 
 | `tab-actions.test.js` | `focusTab` (live vs reopen), `closeTab`, `bulkCloseTabs`, `removeTabEntries`. |
 | `sessions.test.js` | `closeSafely` layout snapshot, `restoreProject` (lazy / layout / no-op). |
 | `export-import.test.js` | `exportData` envelope, `importData` replace + merge, live-link detach, invalid-payload rejection, round-trip. |
+| `merge-windows.test.js` | `mergeWindows` selection-scoped merge, single-window no-op, empty selection, merge-all fallback. |
 | `migration-settings.test.js` | `migrateHistorySplit`, `updateSettings`, Inbox load invariant. |
 
 ## Not covered (yet)

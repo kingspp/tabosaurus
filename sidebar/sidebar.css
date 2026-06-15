@@ -173,6 +173,36 @@ html, body {
 .search-icon { font-size: 14px; flex: none; }
 .search-placeholder { flex: 1; }
 
+/* ── "Working in" banner (active project) ── */
+.working-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 12px 0;
+  padding: 7px 11px;
+  border-radius: var(--radius);
+  border: 1px solid var(--accent-bdr);
+  background: var(--accent-bg);
+  cursor: pointer;
+  width: calc(100% - 24px);
+  transition: border-color 0.12s, background 0.12s;
+}
+.working-banner:hover { border-color: var(--accent); }
+.working-label {
+  font: 500 9px var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  flex: none;
+}
+.working-name {
+  font: 600 12px var(--font);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 kbd {
   display: inline-flex;
   align-items: center;
@@ -219,6 +249,9 @@ kbd {
   background: var(--accent-bg);
   box-shadow: inset 2px 0 0 var(--accent);
 }
+/* The current project (where new tabs route) — subtle persistent marker */
+.project-item.current { box-shadow: inset 2px 0 0 var(--accent-bdr); }
+.project-item.current .proj-name { font-weight: 600; color: var(--text); }
 
 .proj-dot {
   width: 9px;

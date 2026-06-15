@@ -68,3 +68,34 @@ test('assignTabs moves a batch of tabs to a project', async () => {
   assert.equal(s.tabs.t2.projectId, 'inbox', 'untouched');
   assert.equal(s.tabs.t3.projectId, 'p1');
 });
+
+test('setViewedProject updates the active project', async () => {
+  const mock = await boot();
+  const p = (await send(mock, { type: 'createProject', name: 'Work' })).projectId;
+  await send(mock, { type: 'setViewedProject', projectId: p });
+  assert.equal((await getState(mock)).viewedProjectId, p);
+});
+
+test('cycle-project commands advance the active project through projectOrder and wrap', async () => {
+  // projectOrder becomes ['inbox','a','b'].
+  const fix = state({ projects: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }] });
+  const mock = await boot({ fixture: fix });
+  const cmd = mock.listeners.command[0];
+
+  assert.equal((await getState(mock)).viewedProjectId, 'inbox');
+  await cmd('cycle-project-next');
+  assert.equal((await getState(mock)).viewedProjectId, 'a');
+  await cmd('cycle-project-next');
+  assert.equal((await getState(mock)).viewedProjectId, 'b');
+  await cmd('cycle-project-next'); // wraps to start
+  assert.equal((await getState(mock)).viewedProjectId, 'inbox');
+  await cmd('cycle-project-prev'); // wraps back to end
+  assert.equal((await getState(mock)).viewedProjectId, 'b');
+});
+
+test('cycle-project is a no-op with only the Inbox', async () => {
+  const mock = await boot();
+  const cmd = mock.listeners.command[0];
+  await cmd('cycle-project-next');
+  assert.equal((await getState(mock)).viewedProjectId, 'inbox', 'nothing to cycle to');
+});

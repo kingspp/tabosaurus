@@ -8,9 +8,10 @@ let query           = '';
 let selIdx          = 0;
 let historyDebounce = null;
 let mouseHasMoved   = false;
+let pickerMode      = false;  // true while the "Switch project" picker is open
 
 const COMMANDS = [
-  { glyph: '⇥',  label: 'Switch to next project',  kbd: '',      action: 'switchProject'  },
+  { glyph: '⇄',  label: 'Switch project',           kbd: '⌥⇧.',  action: 'switchProject'  },
   { glyph: '❏',  label: 'Open side by side',        kbd: '',      action: 'sideBySide'     },
   { glyph: '+',  label: 'New project',               kbd: '',      action: 'newProject'     },
   { glyph: '▦',  label: 'Open dashboard',            kbd: '⌥⇧D',  action: 'openDashboard'  },
@@ -90,10 +91,15 @@ function getTabResults() {
   const tabs = Object.values(tabosaurusState.tabs);
   const q = query.trim().toLowerCase();
   if (!q) {
-    // Show ALL active (open) tabs, preserving the existing order — no 10-item cap.
+    const limit = tabosaurusState?.settings?.spotlightResultLimit ?? 10;
     return tabs
-      .filter(t => t.liveTabId !== null)
-      .sort((a, b) => (b.lastActiveAt ?? b.addedAt) - (a.lastActiveAt ?? a.addedAt));
+      .sort((a, b) => {
+        const aLive = a.liveTabId !== null ? 1 : 0;
+        const bLive = b.liveTabId !== null ? 1 : 0;
+        if (bLive !== aLive) return bLive - aLive;
+        return (b.lastActiveAt ?? b.addedAt) - (a.lastActiveAt ?? a.addedAt);
+      })
+      .slice(0, limit);
   }
   const scored = [];
   for (const tab of tabs) {
@@ -128,6 +134,63 @@ function makeFaviconEl(favIconUrl, letter, cb, cf) {
     wrap.textContent = letter || '?';
   }
   return wrap;
+}
+
+// ─── Notification tabs (Needs attention) ────────────────────────────────────────
+// Live tabs with an unread badge in the title or playing audio. Only surfaced
+// when the user hasn't typed a query and the setting is enabled.
+function getNotificationTabs() {
+  if (!tabosaurusState?.settings?.flagNotificationTabs) return [];
+  if (query.trim()) return [];
+  if (!tabosaurusState?.tabs) return [];
+  return Object.values(tabosaurusState.tabs)
+    .filter(t => t.liveTabId !== null && ((t.unreadCount || 0) > 0 || t.audible))
+    .sort((a, b) => (b.unreadCount || 0) - (a.unreadCount || 0))
+    .slice(0, 8);
+}
+
+function notifIndicator(tab) {
+  if ((tab.unreadCount || 0) > 0) {
+    return `<span class="notif-badge">${tab.unreadCount > 99 ? '99+' : tab.unreadCount}</span>`;
+  }
+  return `<span class="notif-audio" title="Playing audio">♪</span>`;
+}
+
+function renderNotificationResults(tabs) {
+  const section = document.getElementById('notif-section');
+  const list    = document.getElementById('notif-list');
+  list.innerHTML = '';
+  if (!tabs.length) { section.classList.add('hidden'); return; }
+  section.classList.remove('hidden');
+  tabs.forEach(tab => {
+    const proj = tabosaurusState.projects[tab.projectId];
+    const row  = document.createElement('div');
+    row.className = 'tab-row nav-row';
+    row.dataset.type = 'tab';
+    row.dataset.id   = tab.id;
+    row.appendChild(makeFaviconEl(tab.favIconUrl, tab.letter, tab.cb, tab.cf));
+    const body = document.createElement('div');
+    body.className = 'tab-body';
+    body.innerHTML = `
+      <div class="tab-title-text">${esc(tab.title || tab.url || '(no title)')}</div>
+      <div class="tab-url-text">${esc(shortUrl(tab.url))}</div>`;
+    const meta = document.createElement('div');
+    meta.className = 'tab-meta';
+    meta.innerHTML = `
+      ${proj ? `<div class="proj-tag"><span class="proj-dot" style="background:${proj.color}"></span>${esc(proj.name)}</div>` : ''}
+      ${notifIndicator(tab)}`;
+    const closeBtn = document.createElement('button');
+    closeBtn.className = 'tab-close';
+    closeBtn.title = 'Close tab';
+    closeBtn.textContent = '×';
+    closeBtn.addEventListener('click', e => { e.stopPropagation(); closeTabEntry(tab.id); });
+    row.appendChild(body);
+    row.appendChild(meta);
+    row.appendChild(closeBtn);
+    row.addEventListener('click', () => jumpToTab(tab.id));
+    row.addEventListener('mouseenter', () => { if (!mouseHasMoved) return; selIdx = navRows().indexOf(row); highlightSel(); });
+    list.appendChild(row);
+  });
 }
 
 function renderTabResults(tabs) {
@@ -289,7 +352,7 @@ function renderSearchRow(q) {
     chrome.tabs.create({ url: `https://www.google.com/search?q=${encodeURIComponent(q)}` });
     window.close();
   });
-  row.addEventListener('mouseenter', () => { selIdx = navRows().indexOf(row); highlightSel(); });
+  row.addEventListener('mouseenter', () => { if (!mouseHasMoved) return; selIdx = navRows().indexOf(row); highlightSel(); });
   list.appendChild(row);
 }
 
@@ -300,12 +363,15 @@ function renderCommandResults(cmds) {
   list.innerHTML = '';
   cmds.forEach(c => {
     const row = document.createElement('div');
-    row.className = 'cmd-row';
+    row.className = 'cmd-row nav-row';
+    row.dataset.type   = 'command';
+    row.dataset.action = c.action;
     row.innerHTML = `
       <div class="cmd-icon">${c.glyph}</div>
       <span class="cmd-label">${esc(c.label)}</span>
       ${c.kbd ? `<span class="cmd-kbd">${c.kbd}</span>` : ''}`;
     row.addEventListener('click', () => runCommand(c.action));
+    row.addEventListener('mouseenter', () => { if (!mouseHasMoved) return; selIdx = navRows().indexOf(row); highlightSel(); });
     list.appendChild(row);
   });
 }
@@ -313,11 +379,17 @@ function renderCommandResults(cmds) {
 // ─── Update ───────────────────────────────────────────────────────────────────
 
 function updateResults() {
-  const tabResults = getTabResults();
+  if (pickerMode) { renderProjectPicker(); return; }
+  const notifTabs = getNotificationTabs();
+  const notifIds  = new Set(notifTabs.map(t => t.id));
+  const tabResults = getTabResults().filter(t => !notifIds.has(t.id));
+  const sxsEnabled = tabosaurusState?.settings?.openSideBySide !== false;
   const cmdResults = COMMANDS.filter(c =>
-    !query.trim() || c.label.toLowerCase().includes(query.toLowerCase())
+    (c.action !== 'sideBySide' || sxsEnabled) &&
+    (!query.trim() || c.label.toLowerCase().includes(query.toLowerCase()))
   );
 
+  renderNotificationResults(notifTabs);
   renderTabResults(tabResults);
   renderCommandResults(cmdResults);
   renderSearchRow(query.trim());
@@ -341,6 +413,17 @@ function updateResults() {
 // ─── Keyboard navigation ──────────────────────────────────────────────────────
 
 function handleKey(e) {
+  if (pickerMode) {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); exitPicker(); return; }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const row = navRows()[selIdx];
+      if (row?.dataset.type === 'project') pickProject(row.dataset.id);
+      return;
+    }
+    // Arrow keys fall through to the generic navigation below.
+  }
+
   const rows = navRows();
 
   if (e.key === 'ArrowDown') {
@@ -360,6 +443,7 @@ function handleKey(e) {
     else if (type === 'bookmark') { chrome.tabs.create({ url: row.dataset.url }); window.close(); }
     else if (type === 'history')  { chrome.tabs.create({ url: row.dataset.url }); window.close(); }
     else if (type === 'search')   { chrome.tabs.create({ url: `https://www.google.com/search?q=${encodeURIComponent(row.dataset.query)}` }); window.close(); }
+    else if (type === 'command')  runCommand(row.dataset.action);
   } else if (e.ctrlKey && (e.key === 'Backspace' || e.key === 'Delete')) {
     const row = rows[selIdx];
     if (row?.dataset.type === 'tab') {
@@ -389,6 +473,9 @@ async function deleteHistoryEntry(url) {
 
 async function runCommand(action) {
   switch (action) {
+    case 'switchProject':
+      enterPicker();
+      break;
     case 'openDashboard':
       await chrome.runtime.sendMessage({ type: 'openDashboard' });
       window.close();
@@ -413,8 +500,86 @@ async function runCommand(action) {
       if (ok) { await chrome.runtime.sendMessage({ type: 'mergeDuplicates' }); window.close(); }
       break;
     }
+    case 'sideBySide': {
+      // This fallback spotlight only opens on restricted pages (chrome://, newtab)
+      // where there is no real page URL to split.
+      alert('Side by side is only available on regular web pages.');
+      break;
+    }
     default: break;
   }
+}
+
+// ─── Project picker (Switch project) ────────────────────────────────────────
+
+function enterPicker() {
+  pickerMode = true;
+  query = '';
+  const input = document.getElementById('query');
+  input.value = '';
+  input.placeholder = 'Filter projects…';
+  input.focus();
+  ['notif-section', 'bookmarks-section', 'history-section', 'search-section', 'commands-section']
+    .forEach(id => document.getElementById(id).classList.add('hidden'));
+  document.getElementById('tabs-label').textContent = 'Switch to project';
+  selIdx = 0;
+  renderProjectPicker();
+}
+
+function exitPicker() {
+  pickerMode = false;
+  const input = document.getElementById('query');
+  input.value = '';
+  input.placeholder = 'Search tabs, history, commands…';
+  query = '';
+  document.getElementById('commands-section').classList.remove('hidden');
+  selIdx = 0;
+  updateResults();
+}
+
+function renderProjectPicker() {
+  const list = document.getElementById('tabs-list');
+  list.innerHTML = '';
+  const q = query.trim().toLowerCase();
+  const active = tabosaurusState?.viewedProjectId;
+  const projs = (tabosaurusState?.projectOrder || [])
+    .map(id => tabosaurusState.projects[id])
+    .filter(Boolean)
+    .filter(p => !q || p.name.toLowerCase().includes(q));
+  document.getElementById('tabs-label').textContent = 'Switch to project';
+  document.getElementById('result-count').textContent = projs.length + ' projects';
+  if (!projs.length) {
+    list.innerHTML = '<div class="tab-url-text" style="padding:12px 14px">No projects match.</div>';
+    return;
+  }
+  projs.forEach(p => {
+    const count = Object.values(tabosaurusState.tabs).filter(t => t.projectId === p.id).length;
+    const isActive = p.id === active;
+    const row = document.createElement('div');
+    row.className = 'tab-row nav-row';
+    row.dataset.type = 'project';
+    row.dataset.id = p.id;
+    const dot = document.createElement('div');
+    dot.className = 'tab-fav';
+    dot.style.background = p.color || '#4aa3e8';
+    row.appendChild(dot);
+    const body = document.createElement('div');
+    body.className = 'tab-body';
+    body.innerHTML = `
+      <div class="tab-title-text">${esc(p.name)}${isActive ? ' · current' : ''}</div>
+      <div class="tab-url-text">${count} tab${count === 1 ? '' : 's'}</div>`;
+    row.appendChild(body);
+    row.addEventListener('click', () => pickProject(p.id));
+    row.addEventListener('mouseenter', () => { if (!mouseHasMoved) return; selIdx = navRows().indexOf(row); highlightSel(); });
+    list.appendChild(row);
+  });
+  selIdx = Math.min(selIdx, projs.length - 1);
+  highlightSel();
+}
+
+async function pickProject(projId) {
+  await chrome.runtime.sendMessage({ type: 'setViewedProject', projectId: projId });
+  window.close();
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────

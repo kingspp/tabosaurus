@@ -83,6 +83,19 @@ function buildList() {
   searchBar.addEventListener('click', openSpotlight);
   frag.appendChild(searchBar);
 
+  // "Working in" banner — always shows the active project (where new tabs land)
+  const activeId   = state.viewedProjectId || 'inbox';
+  const activeProj = state.projects[activeId] || state.projects['inbox'];
+  if (activeProj) {
+    const banner = el('div', { class: 'working-banner', title: 'New tabs land here · click to open' }, [
+      el('span', { class: 'working-label' }, 'Working in'),
+      el('span', { class: 'proj-dot', style: `background:${activeProj.color}` }),
+      el('span', { class: 'working-name' }, activeProj.name),
+    ]);
+    banner.addEventListener('click', () => openDetail(activeId));
+    frag.appendChild(banner);
+  }
+
   // Projects label
   frag.appendChild(el('div', { class: 'section-label' }, 'Projects'));
 
@@ -93,10 +106,11 @@ function buildList() {
     if (!proj) continue;
     const tabs = tabsOf(projId);
     const liveN = tabs.filter(t => t.liveTabId !== null).length;
-    const isActive = projId === detailProjectId && view === 'detail';
+    const isActive  = projId === detailProjectId && view === 'detail';
+    const isCurrent = projId === (state.viewedProjectId || 'inbox');
 
     // Build row
-    const item = el('div', { class: `project-item${isActive ? ' active' : ''}` }, [
+    const item = el('div', { class: `project-item${isActive ? ' active' : ''}${isCurrent ? ' current' : ''}` }, [
       el('span', { class: 'proj-dot', style: `background:${proj.color}` }),
       el('span', { class: 'proj-name' }, proj.name),
       tabs.length > 0 ? badge(projId === 'inbox', tabs.length, liveN) : null,
@@ -176,15 +190,21 @@ function buildDetail(projId) {
   const openAllBtn = el('button', { class: 'btn-link accent' }, 'Open all');
   openAllBtn.addEventListener('click', () => restoreProject(projId));
 
-  const sxsBtn = el('button', { class: 'btn-link' }, 'Side by side');
-  sxsBtn.addEventListener('click', () => openSideBySide(projId));
+  const showSxs = state?.settings?.openSideBySide !== false;
+  const canSxs  = showSxs && tabs.length >= 2;
+  const sxsBtn  = showSxs
+    ? el('button', { class: `btn-link${canSxs ? '' : ' disabled'}`, ...(canSxs ? {} : { title: 'Need at least 2 tabs', disabled: '' }) }, 'Side by side')
+    : null;
+  if (canSxs) sxsBtn.addEventListener('click', () => openSideBySide(projId));
 
   const dashBtn = el('button', { class: 'btn-link muted' }, 'Dashboard ↗');
   dashBtn.addEventListener('click', openDashboard);
 
   footer.appendChild(openAllBtn);
-  footer.appendChild(el('span', { class: 'dot-sep' }, '·'));
-  footer.appendChild(sxsBtn);
+  if (sxsBtn) {
+    footer.appendChild(el('span', { class: 'dot-sep' }, '·'));
+    footer.appendChild(sxsBtn);
+  }
   footer.appendChild(el('span', { class: 'spacer', style: 'flex:1' }));
   footer.appendChild(dashBtn);
   wrap.appendChild(footer);
@@ -204,7 +224,6 @@ function buildTabRow(tab, projId) {
     el('span', { class: `tab-dot ${isLive ? 'live' : 'saved'}` }),
   ]);
 
-  row.querySelector('.detail-tab-item, div').addEventListener?.('click', () => {});
   row.addEventListener('click', e => {
     if (e.target.classList.contains('tab-close-btn')) return;
     focusTab(tab.id);
@@ -348,10 +367,35 @@ async function renameProject(projId) {
   await chrome.runtime.sendMessage({ type: 'renameProject', projectId: projId, name: name.trim() });
 }
 
-async function recolorProject(projId) {
-  const color = prompt('Enter hex color (e.g. #4aa3e8):');
-  if (!color?.startsWith('#')) return;
-  await chrome.runtime.sendMessage({ type: 'recolorProject', projectId: projId, color });
+function recolorProject(projId) {
+  const proj = state.projects[projId];
+  if (!proj) return;
+
+  const overlay = el('div', { class: 'modal-overlay' });
+  const box     = el('div', { class: 'modal' });
+  const title   = el('div', { class: 'modal-title' }, 'Change color');
+  const row     = el('div', { class: 'color-row' });
+
+  for (const c of PROJECT_COLORS) {
+    const sw = el('span', { class: `color-swatch${c === proj.color ? ' sel' : ''}`, style: `background:${c}` });
+    sw.addEventListener('click', async () => {
+      overlay.remove();
+      await chrome.runtime.sendMessage({ type: 'recolorProject', projectId: projId, color: c });
+    });
+    row.appendChild(sw);
+  }
+
+  const actions   = el('div', { class: 'modal-actions' });
+  const cancelBtn = el('button', { class: 'btn-cancel' }, 'Cancel');
+  cancelBtn.addEventListener('click', () => overlay.remove());
+  actions.appendChild(cancelBtn);
+
+  box.appendChild(title);
+  box.appendChild(row);
+  box.appendChild(actions);
+  overlay.appendChild(box);
+  overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
+  document.body.appendChild(overlay);
 }
 
 async function deleteProject(projId) {
