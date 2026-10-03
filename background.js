@@ -494,6 +494,23 @@ function absorbDuplicateEntries(liveEntry) {
   }
 }
 
+// Two tabs opened on the same URL at once (e.g. two windows) each get their
+// own entry, since the create-time reuse-by-url guard only matches an
+// already-closed entry. When the second of them closes, both are now closed
+// duplicates — collapse them here instead of waiting on a manual merge.
+function dedupeClosedEntry(entry) {
+  const k = normUrl(entry.url);
+  if (!k) return;
+  const dupes = [entry];
+  for (const t of Object.values(state.tabs)) {
+    if (t.id === entry.id || t.liveTabId !== null) continue;
+    if (normUrl(t.url) === k) dupes.push(t);
+  }
+  if (dupes.length <= 1) return;
+  dupes.sort((a, b) => (b.lastActiveAt ?? b.addedAt) - (a.lastActiveAt ?? a.addedAt));
+  for (let i = 1; i < dupes.length; i++) delete state.tabs[dupes[i].id];
+}
+
 function createTabEntry({ url, title, favIconUrl, liveTabId, liveWindowId, projectId }) {
   const reused = findReusableEntryByUrl(url);
   if (reused) {
@@ -679,6 +696,7 @@ chrome.tabs.onRemoved.addListener(tabId => {
   // history/duplicates.
   if (isKeepWorthy(entry)) {
     entry.kept = true;
+    dedupeClosedEntry(entry);
   } else {
     delete state.tabs[entry.id];
   }
@@ -836,7 +854,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const groups = {};
         for (const entry of Object.values(state.tabs)) {
           if (!entry.url) continue;
-          (groups[entry.url] = groups[entry.url] || []).push(entry);
+          const k = normUrl(entry.url);
+          (groups[k] = groups[k] || []).push(entry);
         }
         let dupUrls = 0, extraTabs = 0;
         for (const entries of Object.values(groups)) {
@@ -853,11 +872,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       }
 
       case 'mergeDuplicates': {
-        // Group entries by URL
+        // Group entries by normalized URL (hash/trailing-slash variants are the same page)
         const groups = {};
         for (const entry of Object.values(state.tabs)) {
           if (!entry.url) continue;
-          (groups[entry.url] = groups[entry.url] || []).push(entry);
+          const k = normUrl(entry.url);
+          (groups[k] = groups[k] || []).push(entry);
         }
         const liveToClose = [];
         const toDelete    = [];

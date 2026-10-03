@@ -102,6 +102,29 @@ test("reopening a saved tab's URL in a new Chrome tab reattaches instead of dupl
   assert.equal(entries[0].projectId, projectId, 'stays filed in its project');
 });
 
+test('two tabs opened simultaneously on the same URL collapse into one entry on close, not a duplicate pair', async () => {
+  const mock = await boot();
+  // All three tabs are live at once, so the create-time reuse-by-url guard
+  // (which only matches an already-CLOSED entry) can't fold them together —
+  // each gets its own entry.
+  await fire(mock, 'onCreated', { id: 1, windowId: 1, url: 'https://a.com/x', title: 'A' });
+  await fire(mock, 'onCreated', { id: 2, windowId: 1, url: 'https://a.com/x', title: 'A' });
+  await fire(mock, 'onCreated', { id: 3, windowId: 1, url: 'https://a.com/x', title: 'A' });
+  let s = await getState(mock);
+  assert.equal(Object.keys(s.tabs).length, 3, 'three separate live entries while all three tabs are open');
+
+  // Frequency (3) clears keepThreshold, so each survives its own close as "kept".
+  await fire(mock, 'onRemoved', 1);
+  await fire(mock, 'onRemoved', 2);
+  await fire(mock, 'onRemoved', 3);
+
+  s = await getState(mock);
+  const survivors = Object.values(s.tabs);
+  assert.equal(survivors.length, 1, 'closed duplicates for the same URL collapse into a single saved entry');
+  assert.equal(survivors[0].liveTabId, null);
+  assert.equal(survivors[0].kept, true);
+});
+
 test('Google Calendar week-view visits collapse to one entry despite the date changing every week', async () => {
   const mock = await boot();
   const weekUrls = [

@@ -59,6 +59,26 @@ test('getDuplicateCount and mergeDuplicates agree on the count', async () => {
   assert.equal(count.extraTabs, merge.merged);
 });
 
+test('getDuplicateCount/mergeDuplicates match on normalized URL, not exact string (hash/trailing-slash variants)', async () => {
+  const mock = await boot({
+    fixture: state({
+      tabs: [
+        // Same Google Doc, different scroll-position hash — same page to a user.
+        entry({ id: 'A', url: 'https://docs.google.com/document/d/1', liveTabId: null, lastActiveAt: 5 }),
+        entry({ id: 'B', url: 'https://docs.google.com/document/d/1#heading=h.xyz', liveTabId: null, lastActiveAt: 9 }),
+      ],
+    }),
+  });
+  const count = await send(mock, { type: 'getDuplicateCount' });
+  assert.equal(count.dupUrls, 1);
+  assert.equal(count.extraTabs, 1);
+
+  const merge = await send(mock, { type: 'mergeDuplicates' });
+  assert.equal(merge.merged, 1);
+  const s = await getState(mock);
+  assert.deepEqual(Object.keys(s.tabs), ['B'], 'keeps the most recently active of the normalized-URL duplicates');
+});
+
 test('syncLiveTabs (e.g. on extension reload) absorbs a saved duplicate into the matching live entry', async () => {
   const mock = await boot({
     fixture: state({
