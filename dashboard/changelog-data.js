@@ -8,9 +8,16 @@
 (function (root) {
   root.TABOSAURUS_CHANGELOG = [
     {
-      version: '0.3.6',
+      version: '0.3.7',
       date: 'Oct 2026',
       tag: 'Latest',
+      items: [
+        'Fixed Spotlight sometimes showing two highlighted rows (or none) when the mouse and arrow keys disagreed on the selected item',
+      ],
+    },
+    {
+      version: '0.3.6',
+      date: 'Oct 2026',
       items: [
         'Fixed "Load time saved" on the Stats page never filling in — newly opened tabs now correctly start their load timer',
       ],

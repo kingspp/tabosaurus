@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.7
+
+- Fix: Spotlight's row highlight was driven by both native CSS `:hover` and
+  the keyboard-driven `.selected` state independently, so a mouse sitting
+  still over a row could show a second, stuck highlight once arrow keys
+  moved selection elsewhere (or, in the overlay, suppress the highlight
+  entirely on the row under a non-moving cursor). Highlighting is now driven
+  solely by `.selected`, fed by both mouse and keyboard, so there's exactly
+  one highlighted row at all times.
+
 ## 0.3.6
 
 - Fix: `chrome.tabs.onCreated` fires with `tab.url` still `""` for every
