@@ -168,7 +168,9 @@ html, body {
   border-radius: 6px;
   padding: 3px 8px;
   letter-spacing: 0.02em;
+  cursor: pointer;
 }
+.version-badge:hover { background: rgba(127,127,127,0.10); }
 
 /* ── Changelog ── */
 .changelog-entry {
@@ -556,6 +558,12 @@ html, body {
   font: 500 11px var(--mono);
   color: var(--text-muted);
   flex: none; min-width: 34px; text-align: right;
+}
+
+.row-count {
+  font: 500 11px var(--mono);
+  color: var(--text-muted);
+  flex: none; min-width: 24px; text-align: right;
 }
 
 .row-actions {

@@ -19,7 +19,7 @@ let selected     = new Set(); // Set of tab entry IDs
 let moveMenuOpen = false;
 let projMenuOpen = false;
 let colorPickOpen = false;
-let groupBy      = 'none';    // 'none' | 'name' | 'kind' | 'domain' | 'date'
+let groupBy      = 'none';    // 'none' | 'name' | 'kind' | 'domain' | 'date' | 'window' | 'opens'
 let collapsedGroups = new Set(); // Set of `${groupBy}:${groupName}` keys
 
 // drag state
@@ -36,7 +36,10 @@ async function init() {
   }
   // Show version in topbar
   const { version } = chrome.runtime.getManifest();
-  document.getElementById('version-badge').textContent = `v${version}`;
+  const versionBadge = document.getElementById('version-badge');
+  versionBadge.textContent = `v${version}`;
+  versionBadge.title = 'View changelog';
+  versionBadge.addEventListener('click', () => openChangelogModal(version));
   applyTheme();
   wireUI();
   render();
@@ -537,6 +540,8 @@ function buildGroups(tabs, by) {
       key = (tab.liveTabId !== null && tab.liveWindowId !== null)
         ? (windowLabelMap.get(tab.liveWindowId) ?? 'Window ?')
         : 'Saved';
+    } else if (by === 'opens') {
+      key = opensGroup(urlFrequency(tab.url));
     } else {
       key = '—';
     }
@@ -568,6 +573,10 @@ function buildGroups(tabs, by) {
       return a.localeCompare(b, undefined, { numeric: true });
     });
   }
+  if (by === 'opens') {
+    const order = ['Opened once', 'Opened 2-3×', 'Opened 4-9×', 'Opened 10+×'];
+    return [...map.entries()].sort(([a], [b]) => order.indexOf(a) - order.indexOf(b));
+  }
   return [...map.entries()].sort(([a], [b]) => a.localeCompare(b));
 }
 
@@ -580,6 +589,28 @@ function dateGroup(ts) {
   if (diff < 7 * 86400000)       return 'Last Week';
   if (diff < 30 * 86400000)      return 'Last Month';
   return 'Older';
+}
+
+function opensGroup(n) {
+  if (n <= 1) return 'Opened once';
+  if (n <= 3) return 'Opened 2-3×';
+  if (n <= 9) return 'Opened 4-9×';
+  return 'Opened 10+×';
+}
+
+// Mirrors background.js's normUrl — kept in sync with urlStats keys there.
+function normUrl(u) {
+  try {
+    const x = new URL(u);
+    x.hash = '';
+    const p = x.pathname.replace(/\/+$/, '');
+    return x.origin + p + x.search;
+  } catch { return u || ''; }
+}
+
+function urlFrequency(url) {
+  const s = state.urlStats?.[normUrl(url)];
+  return s ? s.count : 0;
 }
 
 function buildTabRow(tab) {
@@ -651,6 +682,13 @@ function buildTabRow(tab) {
   age.className = 'row-age';
   age.textContent = timeAgo(tab.lastActiveAt ?? tab.addedAt);
 
+  // Open count
+  const opens = document.createElement('span');
+  opens.className = 'row-count';
+  const openCount = urlFrequency(tab.url);
+  opens.textContent = `×${openCount}`;
+  opens.title = `Opened ${openCount} time${openCount === 1 ? '' : 's'}`;
+
   // Actions
   const actions = document.createElement('div');
   actions.className = 'row-actions';
@@ -675,6 +713,7 @@ function buildTabRow(tab) {
   actions.appendChild(closeBtn);
 
   row.appendChild(dot);
+  row.appendChild(opens);
   row.appendChild(age);
   row.appendChild(actions);
 
