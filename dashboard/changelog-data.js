@@ -8,9 +8,16 @@
 (function (root) {
   root.TABOSAURUS_CHANGELOG = [
     {
-      version: '0.3.3',
+      version: '0.3.4',
       date: 'Oct 2026',
       tag: 'Latest',
+      items: [
+        'Spotlight: type "/" to narrow results to commands only, filtered as you type, with the closest match auto-selected for arrow+Enter use',
+      ],
+    },
+    {
+      version: '0.3.3',
+      date: 'Oct 2026',
       items: [
         "Reopening a tab you'd already saved into a project now reattaches to that saved entry instead of creating a duplicate",
         'Google Calendar day/week/month views now collapse to one entry per view instead of a new one each visit',

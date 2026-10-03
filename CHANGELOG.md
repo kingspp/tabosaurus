@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.4
+
+- Spotlight: typing `/` now narrows results to commands only (merge duplicates,
+  switch project, etc.), filtered as you type, with the closest match
+  auto-selected so arrow keys + Enter run it without touching the mouse.
+
 ## 0.3.3
 
 - Reopening a tab you'd already saved into a project now reattaches to that

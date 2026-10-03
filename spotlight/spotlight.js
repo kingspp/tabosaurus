@@ -418,22 +418,49 @@ function renderCommandResults(cmds) {
 
 function updateResults() {
   if (pickerMode) { renderProjectPicker(); return; }
+
+  const trimmed    = query.trim();
+  const cmdMode    = trimmed.startsWith('/');
+  const sxsEnabled = tabosaurusState?.settings?.openSideBySide !== false;
+
+  document.getElementById('tabs-section').classList.toggle('hidden', cmdMode);
+
+  if (cmdMode) {
+    document.getElementById('tabs-list').innerHTML = ''; // stale tab rows are hidden but still .nav-row
+    const cmdQuery = trimmed.slice(1).trim().toLowerCase();
+    const cmdResults = COMMANDS.filter(c =>
+      (c.action !== 'sideBySide' || sxsEnabled) &&
+      (!cmdQuery || c.label.toLowerCase().includes(cmdQuery))
+    );
+    renderNotificationResults([]);
+    renderPinnedResults([]);
+    renderCommandResults(cmdResults);
+    renderSearchRow('');
+    renderBookmarkResults([]);
+    renderHistoryResults([]);
+    clearTimeout(historyDebounce);
+    document.getElementById('result-count').textContent =
+      cmdResults.length + (cmdResults.length === 1 ? ' command' : ' commands');
+    selIdx = 0; // always highlight the closest match
+    highlightSel();
+    return;
+  }
+
   const notifTabs = getNotificationTabs();
   const notifIds  = new Set(notifTabs.map(t => t.id));
-  const pinnedTabs = query.trim() ? [] : getPinnedTabs();
+  const pinnedTabs = trimmed ? [] : getPinnedTabs();
   const pinnedIds = new Set(pinnedTabs.map(t => t.id));
   const tabResults = getTabResults().filter(t => !notifIds.has(t.id) && !pinnedIds.has(t.id));
-  const sxsEnabled = tabosaurusState?.settings?.openSideBySide !== false;
   const cmdResults = COMMANDS.filter(c =>
     (c.action !== 'sideBySide' || sxsEnabled) &&
-    (!query.trim() || c.label.toLowerCase().includes(query.toLowerCase()))
+    (!trimmed || c.label.toLowerCase().includes(trimmed.toLowerCase()))
   );
 
   renderNotificationResults(notifTabs);
   renderPinnedResults(pinnedTabs);
   renderTabResults(tabResults);
   renderCommandResults(cmdResults);
-  renderSearchRow(query.trim());
+  renderSearchRow(trimmed);
   renderBookmarkResults([]); // clear while query changes
   renderHistoryResults([]);  // clear while query changes
 
@@ -441,8 +468,8 @@ function updateResults() {
   highlightSel();
 
   clearTimeout(historyDebounce);
-  if (query.trim()) {
-    const q = query.trim();
+  if (trimmed) {
+    const q = trimmed;
     const tabUrls = new Set(tabResults.map(t => t.url));
     historyDebounce = setTimeout(() => {
       fetchAndRenderBookmarks(q, tabUrls);
@@ -572,6 +599,7 @@ function enterPicker() {
   input.focus();
   ['notif-section', 'bookmarks-section', 'history-section', 'search-section', 'commands-section']
     .forEach(id => document.getElementById(id).classList.add('hidden'));
+  document.getElementById('tabs-section').classList.remove('hidden');
   document.getElementById('tabs-label').textContent = 'Switch to project';
   selIdx = 0;
   renderProjectPicker();

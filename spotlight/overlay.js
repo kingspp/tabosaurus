@@ -400,6 +400,7 @@
     // Show only the project list; hide the other result sections.
     ['notif-section', 'bookmarks-section', 'history-section', 'search-section', 'commands-section']
       .forEach(id => root.getElementById(id).classList.add('hidden'));
+    root.getElementById('tabs-section').classList.remove('hidden');
     root.getElementById('tabs-label').textContent = 'Switch to project';
     root.querySelector('.footer-bar').innerHTML =
       '<span class="hint"><kbd>↑</kbd><kbd>↓</kbd> navigate</span>' +
@@ -802,34 +803,63 @@
     list.innerHTML = '';
     cmds.forEach(c => {
       const row = document.createElement('div');
-      row.className = 'cmd-row';
+      row.className = 'cmd-row nav-row';
+      row.dataset.type   = 'command';
+      row.dataset.action = c.action;
       row.innerHTML = `
         <div class="cmd-icon">${c.glyph}</div>
         <span class="cmd-label">${esc(c.label)}</span>
         ${c.kbd ? `<span class="cmd-kbd">${c.kbd}</span>` : ''}`;
       row.addEventListener('click', () => runCommand(c.action));
+      row.addEventListener('mouseenter', () => { if (!mouseHasMoved) return; selIdx = navRows().indexOf(row); highlightSel(); });
       list.appendChild(row);
     });
   }
 
   // ── Update results ────────────────────────────────────────────────────────────
   function updateResults() {
+    const trimmed    = query.trim();
+    const cmdMode    = trimmed.startsWith('/');
+    const sxsEnabled = tabosaurusState?.settings?.openSideBySide !== false;
+
+    root.getElementById('tabs-section').classList.toggle('hidden', cmdMode);
+
+    if (cmdMode) {
+      root.getElementById('tabs-list').innerHTML = ''; // stale tab rows are hidden but still .nav-row
+      const cmdQuery = trimmed.slice(1).trim().toLowerCase();
+      const cmdResults = COMMANDS.filter(c =>
+        (c.action !== 'sideBySide' || sxsEnabled) &&
+        (!cmdQuery || c.label.toLowerCase().includes(cmdQuery))
+      );
+      renderNotificationResults([]);
+      renderPinnedResults([]);
+      renderCommandResults(cmdResults);
+      renderSearchRow('');
+      renderBookmarkResults([]);
+      renderHistoryResults([]);
+      clearTimeout(historyDebounce);
+      root.getElementById('result-count').textContent =
+        cmdResults.length + (cmdResults.length === 1 ? ' command' : ' commands');
+      selIdx = 0; // always highlight the closest match
+      highlightSel();
+      return;
+    }
+
     const notifTabs  = getNotificationTabs();
     const notifIds   = new Set(notifTabs.map(t => t.id));
-    const pinnedTabs = query.trim() ? [] : getPinnedTabs();
+    const pinnedTabs = trimmed ? [] : getPinnedTabs();
     const pinnedIds  = new Set(pinnedTabs.map(t => t.id));
     const tabResults = getTabResults().filter(t => !notifIds.has(t.id) && !pinnedIds.has(t.id));
-    const sxsEnabled = tabosaurusState?.settings?.openSideBySide !== false;
     const cmdResults = COMMANDS.filter(c =>
       (c.action !== 'sideBySide' || sxsEnabled) &&
-      (!query.trim() || c.label.toLowerCase().includes(query.toLowerCase()))
+      (!trimmed || c.label.toLowerCase().includes(trimmed.toLowerCase()))
     );
 
     renderNotificationResults(notifTabs);
     renderPinnedResults(pinnedTabs);
     renderTabResults(tabResults);
     renderCommandResults(cmdResults);
-    renderSearchRow(query.trim());
+    renderSearchRow(trimmed);
 
     // Clear async sections while query changes
     renderBookmarkResults([]);
@@ -841,8 +871,8 @@
 
     // Async bookmark + history fetch (debounced)
     clearTimeout(historyDebounce);
-    if (query.trim()) {
-      const q = query.trim();
+    if (trimmed) {
+      const q = trimmed;
       const tabUrls = new Set(tabResults.map(t => t.url));
       historyDebounce = setTimeout(() => {
         fetchAndRenderBookmarks(q, tabUrls);
@@ -908,6 +938,7 @@
       else if (type === 'bookmark') { openUrl(row.dataset.url); close(); }
       else if (type === 'history')  { openUrl(row.dataset.url); close(); }
       else if (type === 'search')   { openUrl(`https://www.google.com/search?q=${encodeURIComponent(row.dataset.query)}`); close(); }
+      else if (type === 'command')  runCommand(row.dataset.action);
     } else if (e.ctrlKey && (e.key === 'Backspace' || e.key === 'Delete')) {
       const row = rows[selIdx];
       if (row?.dataset.type === 'tab') {
