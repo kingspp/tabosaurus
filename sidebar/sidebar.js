@@ -330,6 +330,7 @@ function showProjectCtx(e, projId) {
   if (projId !== 'inbox') {
     items.push({ label: '✏ Rename', action: () => renameProject(projId) });
     items.push({ label: '🎨 Change color', action: () => recolorProject(projId) });
+    items.push({ label: '📦 Park', action: () => parkProject(projId) });
     items.push('divider');
     items.push({ label: '🗑 Delete project', action: () => deleteProject(projId), danger: true });
   } else {
@@ -403,6 +404,10 @@ async function deleteProject(projId) {
   if (!confirm(`Delete project "${proj.name}"?\n\nTabs will be moved to Inbox.`)) return;
   if (detailProjectId === projId) { view = 'list'; detailProjectId = null; }
   await chrome.runtime.sendMessage({ type: 'deleteProject', projectId: projId });
+}
+
+async function parkProject(projId) {
+  await chrome.runtime.sendMessage({ type: 'parkProject', projectId: projId });
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────

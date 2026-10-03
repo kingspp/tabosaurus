@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- New tabs opened from another tab (middle-click, "open in new tab") now
+  inherit that tab's project instead of always following the routing
+  setting — toggle via the `inheritOpenerProject` setting (on by default).
+- Park a project — close just that project's open tabs (snapshotting their
+  window layout like "Close safely") without touching other projects' tabs;
+  `restoreProject` reopens them later.
+- Spotlight matches each search word separately (`kafka jira` finds Jira tabs
+  in the Kafka project).
+- Spotlight ranks tabs from the project you're in first — a boost, not a
+  filter (`spotlightProjectBoost`, on by default; not applied from Inbox).
+
 ## 0.3.4
 
 - Spotlight: typing `/` now narrows results to commands only (merge duplicates,

@@ -99,3 +99,112 @@ test('guards empty/missing state', () => {
   assert.deepEqual(Rank.getTabResults(null, 'x'), []);
   assert.deepEqual(Rank.getPinnedTabs({}), []);
 });
+
+// ─── Per-word (AND) matching ────────────────────────────────────────────────
+
+test('multi-word query: every token must appear (AND), across title+url+project', () => {
+  const s = makeState({
+    projects: [{ id: 'kafka', name: 'Kafka migration' }],
+    tabs: [
+      entry({ id: 'hit',  title: 'MLEN-12 Jira', url: 'https://jira/', projectId: 'kafka' }),
+      entry({ id: 'miss', title: 'MLEN-12 Jira', url: 'https://jira/', projectId: 'inbox' }), // no "kafka" anywhere
+    ],
+  });
+  const ids = Rank.getTabResults(s, 'kafka jira').map(t => t.id);
+  assert.deepEqual(ids, ['hit']);
+});
+
+test('multi-word query: order of tokens in the query does not matter', () => {
+  const s = makeState({
+    projects: [{ id: 'kafka', name: 'Kafka migration' }],
+    tabs: [entry({ id: 'hit', title: 'MLEN-12 Jira', url: 'https://jira/', projectId: 'kafka' })],
+  });
+  assert.deepEqual(Rank.getTabResults(s, 'jira kafka').map(t => t.id), ['hit']);
+});
+
+test('single-word query behaves exactly as before (unchanged scoring)', () => {
+  const s = makeState({
+    tabs: [
+      entry({ id: 'm1', title: 'zzz alpha',  url: 'https://x/' }),
+      entry({ id: 'm2', title: 'alpha lead', url: 'https://y/' }),
+    ],
+  });
+  assert.deepEqual(Rank.getTabResults(s, 'alpha').map(t => t.id), ['m2', 'm1']);
+});
+
+// ─── Current-project boost ──────────────────────────────────────────────────
+
+test('empty query: current-project tabs rank above others, boost on', () => {
+  const s = makeState({
+    projects: [{ id: 'work', name: 'Work' }],
+    settings: { spotlightProjectBoost: true },
+    tabs: [
+      entry({ id: 'other-recent', projectId: 'inbox', liveTabId: null, lastActiveAt: 200 }),
+      entry({ id: 'cur-older',    projectId: 'work',  liveTabId: null, lastActiveAt: 50  }),
+    ],
+  });
+  const ids = Rank.getTabResults(s, '', 'work').map(t => t.id);
+  assert.deepEqual(ids, ['cur-older', 'other-recent']);
+});
+
+test('search results: current-project tier beats live tabs in other projects', () => {
+  const s = makeState({
+    projects: [{ id: 'work', name: 'Work' }],
+    tabs: [
+      entry({ id: 'cur-closed',  title: 'alpha doc', url: 'https://a/', projectId: 'work',  liveTabId: null }),
+      entry({ id: 'other-live',  title: 'alpha doc', url: 'https://b/', projectId: 'inbox', liveTabId: 5    }),
+    ],
+  });
+  const ids = Rank.getTabResults(s, 'alpha', 'work').map(t => t.id);
+  assert.deepEqual(ids, ['cur-closed', 'other-live']);
+});
+
+test('boost is a rank, not a filter: other-project matches still appear', () => {
+  const s = makeState({
+    projects: [{ id: 'work', name: 'Work' }],
+    tabs: [
+      entry({ id: 'cur',   title: 'alpha doc', url: 'https://a/', projectId: 'work'  }),
+      entry({ id: 'other', title: 'alpha doc', url: 'https://b/', projectId: 'inbox' }),
+    ],
+  });
+  const ids = Rank.getTabResults(s, 'alpha', 'work').map(t => t.id);
+  assert.equal(ids.length, 2);
+  assert.ok(ids.includes('other'));
+});
+
+test('boost off via setting: no project tiering', () => {
+  const s = makeState({
+    projects: [{ id: 'work', name: 'Work' }],
+    settings: { spotlightProjectBoost: false },
+    tabs: [
+      entry({ id: 'other-recent', projectId: 'inbox', liveTabId: null, lastActiveAt: 200 }),
+      entry({ id: 'cur-older',    projectId: 'work',  liveTabId: null, lastActiveAt: 50  }),
+    ],
+  });
+  const ids = Rank.getTabResults(s, '', 'work').map(t => t.id);
+  assert.deepEqual(ids, ['other-recent', 'cur-older']);
+});
+
+test('no currentProjectId passed: identical to no boost', () => {
+  const s = makeState({
+    projects: [{ id: 'work', name: 'Work' }],
+    tabs: [
+      entry({ id: 'other-recent', projectId: 'inbox', liveTabId: null, lastActiveAt: 200 }),
+      entry({ id: 'cur-older',    projectId: 'work',  liveTabId: null, lastActiveAt: 50  }),
+    ],
+  });
+  const ids = Rank.getTabResults(s, '').map(t => t.id);
+  assert.deepEqual(ids, ['other-recent', 'cur-older']);
+});
+
+test('no boost when the current project is Inbox (scratch, not a working context)', () => {
+  const s = makeState({
+    projects: [{ id: 'work', name: 'Work' }],
+    tabs: [
+      entry({ id: 'work-recent', projectId: 'work',  liveTabId: null, lastActiveAt: 200 }),
+      entry({ id: 'inbox-older', projectId: 'inbox', liveTabId: null, lastActiveAt: 50  }),
+    ],
+  });
+  const ids = Rank.getTabResults(s, '', 'inbox').map(t => t.id);
+  assert.deepEqual(ids, ['work-recent', 'inbox-older']);
+});

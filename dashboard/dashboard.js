@@ -185,6 +185,7 @@ function showProjMenu(e, projId) {
   if (projId !== 'inbox') {
     items.push({ label: '✎  Rename',  action: () => startRename(projId, proj.name) });
     items.push({ label: '◉  Recolor', action: () => { hideProjMenu(); showColorPicker(e, projId); } });
+    items.push({ label: '📦  Park',    action: () => { hideProjMenu(); parkProject(projId); } });
     items.push({ label: '⊘  Delete',  danger: true, action: () => { hideProjMenu(); deleteProject(projId); } });
   } else {
     items.push({ label: '✎  Rename',  action: () => startRename(projId, proj.name) });
@@ -252,6 +253,10 @@ async function deleteProject(projId) {
   if (!confirm(msg)) return;
   await chrome.runtime.sendMessage({ type: 'deleteProject', projectId: projId });
   if (activeView === projId) setView('inbox');
+}
+
+async function parkProject(projId) {
+  await chrome.runtime.sendMessage({ type: 'parkProject', projectId: projId });
 }
 
 // ─── Color picker ─────────────────────────────────────────────────────────────

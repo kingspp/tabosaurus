@@ -589,9 +589,17 @@ chrome.tabs.onCreated.addListener(tab => {
   if (!state) return;
   if (isExtensionUrl(tab.url)) return;
   if (findEntryByLiveId(tab.id)) return;
-  const projectId = state.settings.routingMode === 'project'
-    ? (state.viewedProjectId || 'inbox')
-    : 'inbox';
+  // A tab opened from another tab (e.g. middle-click, target=_blank) joins the
+  // opener's project when that opener is tracked — otherwise fall back to the
+  // normal routing rule.
+  const openerEntry = state.settings.inheritOpenerProject && tab.openerTabId != null
+    ? findEntryByLiveId(tab.openerTabId)
+    : null;
+  const projectId = openerEntry
+    ? openerEntry.projectId
+    : state.settings.routingMode === 'project'
+      ? (state.viewedProjectId || 'inbox')
+      : 'inbox';
   const entryId = createTabEntry({
     url: tab.url || '', title: tab.title || '',
     favIconUrl: tab.favIconUrl || '',
@@ -1274,6 +1282,49 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
         // Close all non-extension tabs
         const toClose = allChromeTabs.filter(t => !isExtensionUrl(t.url)).map(t => t.id);
+        if (toClose.length) try { await chrome.tabs.remove(toClose); } catch {}
+        sendResponse({ ok: true });
+        break;
+      }
+
+      // ── Park one project (close just its tabs, keep entries) ─────────────
+      case 'parkProject': {
+        const { projectId } = msg;
+        const allChromeTabs = await chrome.tabs.query({});
+
+        // Group this project's live tabs by window — same snapshot shape as
+        // closeSafely, just scoped to one project instead of every project.
+        const winMap = {};
+        for (const ct of allChromeTabs) {
+          if (isExtensionUrl(ct.url)) continue;
+          const entry = findEntryByLiveId(ct.id);
+          if (!entry || entry.projectId !== projectId) continue;
+          (winMap[ct.windowId] = winMap[ct.windowId] || []).push(entry.id);
+        }
+
+        const windows = [];
+        const toClose = [];
+        for (const [winId, tabIds] of Object.entries(winMap)) {
+          let bounds = null;
+          try {
+            const w = await chrome.windows.get(parseInt(winId));
+            bounds = { left: w.left, top: w.top, width: w.width, height: w.height };
+          } catch {}
+          windows.push({ tabIds, bounds });
+          // Detach entries BEFORE closing so onRemoved's history-vs-saved prune
+          // can't discard them — parking always keeps entries, even Inbox ones.
+          for (const tid of tabIds) {
+            const entry = state.tabs[tid];
+            if (!entry) continue;
+            if (entry.liveTabId != null) toClose.push(entry.liveTabId);
+            entry.liveTabId    = null;
+            entry.liveWindowId = null;
+            clearNotification(entry);
+          }
+        }
+        state.windowLayouts[projectId] = { windows };
+        await commitSave();
+
         if (toClose.length) try { await chrome.tabs.remove(toClose); } catch {}
         sendResponse({ ok: true });
         break;

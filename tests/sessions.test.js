@@ -144,6 +144,74 @@ test('restoreProject records restore timing for all tabs in window layout', asyn
   assert.ok(s.tabs.t2.restoreLoadMs != null, 't2 restoreLoadMs');
 });
 
+// ── parkProject (close one project's tabs, leave everything else alone) ────
+
+test('parkProject keeps entries, closes only that project\'s tabs, leaves others open, writes layout', async () => {
+  const fix = state({
+    projects: [{ id: 'p1', name: 'Work' }, { id: 'p2', name: 'Other' }],
+    tabs: [
+      entry({ id: 't1', projectId: 'p1', url: 'https://a', liveTabId: 200, liveWindowId: 1 }),
+      entry({ id: 't2', projectId: 'p1', url: 'https://b', liveTabId: 201, liveWindowId: 1 }),
+      entry({ id: 't3', projectId: 'p2', url: 'https://c', liveTabId: 300, liveWindowId: 2 }),
+    ],
+  });
+  const mock = await boot({
+    fixture: fix,
+    liveTabs: [
+      { id: 200, windowId: 1, url: 'https://a' },
+      { id: 201, windowId: 1, url: 'https://b' },
+      { id: 300, windowId: 2, url: 'https://c' },
+    ],
+  });
+  await send(mock, { type: 'parkProject', projectId: 'p1' });
+  const s = await getState(mock);
+
+  assert.ok(s.windowLayouts.p1, 'layout snapshot stored for p1');
+  assert.deepEqual(s.windowLayouts.p1.windows[0].tabIds.sort(), ['t1', 't2']);
+
+  assert.ok(s.tabs.t1, 'entry kept, not discarded');
+  assert.ok(s.tabs.t2, 'entry kept, not discarded');
+  assert.equal(s.tabs.t1.liveTabId, null);
+  assert.equal(s.tabs.t2.liveTabId, null);
+
+  assert.notEqual(s.tabs.t3.liveTabId, null, "other project's tab left open");
+  const removed = mock.calls.tabsRemove.flat();
+  assert.ok(removed.includes(200) && removed.includes(201));
+  assert.ok(!removed.includes(300), "other project's tab not closed");
+});
+
+test('parkProject keeps Inbox entries even below the keep-worthy frequency threshold', async () => {
+  const fix = state({
+    tabs: [entry({ id: 't1', projectId: 'inbox', url: 'https://a', liveTabId: 200, liveWindowId: 1 })],
+    urlStats: { 'https://a': { count: 1, lastOpenedAt: 1 } },
+  });
+  const mock = await boot({ fixture: fix, liveTabs: [{ id: 200, windowId: 1, url: 'https://a' }] });
+  await send(mock, { type: 'parkProject', projectId: 'inbox' });
+  const s = await getState(mock);
+  assert.ok(s.tabs.t1, 'Inbox entry kept despite being below keepThreshold');
+  assert.equal(s.tabs.t1.liveTabId, null);
+});
+
+test('restoreProject reopens tabs parked via parkProject', async () => {
+  const fix = state({
+    projects: [{ id: 'p1', name: 'Work' }],
+    tabs: [
+      entry({ id: 't1', projectId: 'p1', url: 'https://a', liveTabId: 200, liveWindowId: 1 }),
+      entry({ id: 't2', projectId: 'p1', url: 'https://b', liveTabId: 201, liveWindowId: 1 }),
+    ],
+  });
+  const mock = await boot({
+    fixture: fix,
+    liveTabs: [{ id: 200, windowId: 1, url: 'https://a' }, { id: 201, windowId: 1, url: 'https://b' }],
+  });
+  await send(mock, { type: 'parkProject', projectId: 'p1' });
+  await send(mock, { type: 'restoreProject', projectId: 'p1' });
+  const s = await getState(mock);
+  assert.notEqual(s.tabs.t1.liveTabId, null, 'tab reopened');
+  assert.notEqual(s.tabs.t2.liveTabId, null, 'tab reopened');
+  assert.equal(mock.calls.windowsCreate.length, 1, 'layout-based window recreated');
+});
+
 test('restoreProject is a no-op when the project has no closed tabs', async () => {
   const fix = state({
     projects: [{ id: 'p1', name: 'Work' }],

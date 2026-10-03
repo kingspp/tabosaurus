@@ -113,6 +113,7 @@ Every entry is `chrome.runtime.sendMessage({ type, ...args })` → `{ ok, ... }`
 | `mergeWindows` | `windowIds?` | Consolidate the given windows into one (the window with the most tabs is the target, via `chrome.tabs.move`). The dashboard derives `windowIds` from the multi-selected tabs; omitting it merges every normal window. |
 | `restoreProject` | `projectId` | Reopen a project's closed tabs (layout / lazy / all-at-once per settings). |
 | `closeSafely` | — | Snapshot every project's window layout, then close all tabs — reopen later intact. |
+| `parkProject` | `projectId` | Snapshot and close just one project's live tabs (entries kept); `restoreProject` reopens them. |
 | `updateSettings` | `settings` | Merge into `state.settings`. |
 | `setViewedProject` | `projectId` | Track which project the rail is viewing. |
 | `exportData` | — | Returns a versioned JSON envelope (`{ format, version, exportedAt, state }`) of the full state. |

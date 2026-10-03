@@ -4,6 +4,7 @@
 // ─── State ────────────────────────────────────────────────────────────────────
 
 let tabosaurusState       = null;
+let currentProjectId      = null;
 let query           = '';
 let selIdx          = 0;
 let historyDebounce = null;
@@ -32,6 +33,7 @@ async function init() {
   try {
     const resp = await chrome.runtime.sendMessage({ type: 'getState' });
     tabosaurusState = resp.state;
+    currentProjectId = resp.currentProjectId ?? null;
   } catch (e) {
     tabosaurusState = { projects: {}, projectOrder: [], tabs: {}, settings: {} };
   }
@@ -94,7 +96,7 @@ function getPinnedTabs() {
 }
 
 function getTabResults() {
-  return TabosaurusRank.getTabResults(tabosaurusState, query);
+  return TabosaurusRank.getTabResults(tabosaurusState, query, currentProjectId);
 }
 
 function projectName(pid) { return TabosaurusRank.projectName(tabosaurusState, pid); }

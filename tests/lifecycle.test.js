@@ -115,3 +115,51 @@ test('navigating an existing tab to a new URL counts a second open', async () =>
   const e = Object.values(s.tabs)[0];
   assert.equal(e.url, 'https://b.com/y');
 });
+
+// ── Opener-project inheritance (inheritOpenerProject, default on) ──────────
+
+test('new tab inherits the opener tab\'s project when inheritOpenerProject is on', async () => {
+  const mock = await boot();
+  await fire(mock, 'onCreated', { id: 10, windowId: 1, url: 'https://opener.com', title: 'Opener' });
+  let s = await getState(mock);
+  const openerEntryId = Object.keys(s.tabs)[0];
+  const { projectId } = await send(mock, { type: 'createProject', name: 'Work' });
+  await send(mock, { type: 'assignTab', tabEntryId: openerEntryId, toProjectId: projectId });
+
+  await fire(mock, 'onCreated', { id: 11, windowId: 1, url: 'https://new.com', title: 'New', openerTabId: 10 });
+  s = await getState(mock);
+  const newEntry = Object.values(s.tabs).find(t => t.liveTabId === 11);
+  assert.equal(newEntry.projectId, projectId, "new tab inherits opener's project");
+});
+
+test('opener inheritance is skipped when inheritOpenerProject is off (falls back to routing)', async () => {
+  const mock = await boot();
+  await fire(mock, 'onCreated', { id: 10, windowId: 1, url: 'https://opener.com', title: 'Opener' });
+  let s = await getState(mock);
+  const openerEntryId = Object.keys(s.tabs)[0];
+  const { projectId: workId } = await send(mock, { type: 'createProject', name: 'Work' });
+  await send(mock, { type: 'assignTab', tabEntryId: openerEntryId, toProjectId: workId });
+  await send(mock, { type: 'updateSettings', settings: { inheritOpenerProject: false } });
+
+  // routingMode defaults to 'project' with viewedProjectId still 'inbox'.
+  await fire(mock, 'onCreated', { id: 11, windowId: 1, url: 'https://new.com', title: 'New', openerTabId: 10 });
+  s = await getState(mock);
+  const newEntry = Object.values(s.tabs).find(t => t.liveTabId === 11);
+  assert.equal(newEntry.projectId, 'inbox', 'falls back to routing instead of inheriting');
+});
+
+test('no opener falls back to existing routing', async () => {
+  const mock = await boot();
+  await fire(mock, 'onCreated', { id: 1, windowId: 1, url: 'https://a.com', title: 'A' });
+  const s = await getState(mock);
+  const e = Object.values(s.tabs)[0];
+  assert.equal(e.projectId, 'inbox', 'no opener → routing-based default (viewedProjectId=inbox)');
+});
+
+test('an opener tab id with no tracked entry falls back to existing routing', async () => {
+  const mock = await boot();
+  await fire(mock, 'onCreated', { id: 1, windowId: 1, url: 'https://a.com', title: 'A', openerTabId: 999 });
+  const s = await getState(mock);
+  const e = Object.values(s.tabs)[0];
+  assert.equal(e.projectId, 'inbox', 'untracked opener → routing-based default');
+});
