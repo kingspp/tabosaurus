@@ -33,6 +33,8 @@ const DEFAULT_SETTINGS = {
   keepThreshold:        3,         // # of opens before an Inbox tab is "saved" vs treated as transient history
   spotlightResultLimit: 10,        // max tabs shown in spotlight with no search query
   flagNotificationTabs: true,      // surface tabs with unread badges / playing audio in spotlight
+  inheritOpenerProject: true,      // a tab opened from another tab joins the opener's project
+  spotlightProjectBoost: true,     // spotlight ranks the current tab's project first
 };
 
 // ─── State ────────────────────────────────────────────────────────────────────
@@ -798,7 +800,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       // ── Read ──────────────────────────────────────────────────────────────
       case 'getState':
         await refreshAllLiveNotifications();
-        sendResponse({ ok: true, state });
+        // currentProjectId: the project of the tab asking (spotlight overlay's
+        // host page), else the active project. Spotlight ranks it first.
+        sendResponse({
+          ok: true, state,
+          currentProjectId: findEntryByLiveId(sender.tab?.id)?.projectId ?? state.viewedProjectId,
+        });
         break;
 
       // ── Navigation ────────────────────────────────────────────────────────

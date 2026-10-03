@@ -1312,6 +1312,8 @@ const SETTINGS_SPEC = [
     { key: 'spotlightResultLimit', label: 'Spotlight default results',    desc: 'How many tabs to show in spotlight when there is no search query.',
       kind: 'stepper', min: 1, max: 50, fallback: 10 },
     { key: 'flagNotificationTabs', label: 'Flag tabs needing attention',  desc: 'Pin tabs with an unread badge in their title or playing audio to the top of spotlight.', kind: 'toggle' },
+    { key: 'inheritOpenerProject', label: 'Links follow their project',   desc: 'A tab opened from another tab joins that tab\'s project instead of the active one.', kind: 'toggle' },
+    { key: 'spotlightProjectBoost', label: 'Prioritize current project',  desc: 'Spotlight ranks tabs from the project you are in above other matches.', kind: 'toggle' },
   ]},
   { group: 'Appearance', items: [
     { key: 'pageIndicator',        label: 'On-page project indicator',    desc: 'Show a small pill in the corner of every page marking the active project. Reload open tabs to apply.', kind: 'toggle' },
