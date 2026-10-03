@@ -32,7 +32,7 @@
     "open-spotlight": {
       "suggested_key": {
         "default":  "Ctrl+Shift+K",
-        "mac":      "Ctrl+Shift+K"
+        "mac":      "Command+Shift+K"
       },
       "description": "Open Spotlight tab search"
     },

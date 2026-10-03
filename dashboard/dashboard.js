@@ -1325,7 +1325,7 @@ const SETTINGS_SPEC = [
   ]},
 ];
 
-function renderSettingsView() {
+async function renderSettingsView() {
   const view = document.getElementById('settings-view');
   view.innerHTML = '';
 
@@ -1357,6 +1357,13 @@ function renderSettingsView() {
   footer.textContent = 'All settings stored in chrome.storage.local · never leaves this machine';
   card.appendChild(footer);
   main.appendChild(card);
+
+  const shortcutsTitle = document.createElement('div');
+  shortcutsTitle.className = 'settings-side-title';
+  shortcutsTitle.style.paddingTop = '12px';
+  shortcutsTitle.textContent = 'Keyboard shortcuts';
+  main.appendChild(shortcutsTitle);
+  main.appendChild(await buildShortcutsCard());
 
   const dataTitle = document.createElement('div');
   dataTitle.className = 'settings-side-title';
@@ -1526,6 +1533,52 @@ function buildSettingRow(item) {
     row.appendChild(stepper);
   }
   return row;
+}
+
+// ─── Keyboard shortcuts ─────────────────────────────────────────────────────
+// Chrome owns the actual key bindings (chrome://extensions/shortcuts) — an
+// extension can't set them programmatically, only read and link out to them.
+
+async function buildShortcutsCard() {
+  const card = document.createElement('div');
+  card.className = 'settings-card';
+
+  const grp = document.createElement('div');
+  grp.className = 'settings-group';
+
+  const commands = await chrome.commands.getAll();
+  for (const cmd of commands) {
+    const row = document.createElement('div');
+    row.className = 'settings-row';
+    const text = document.createElement('div');
+    text.className = 'settings-text';
+    text.innerHTML = `<div class="settings-label">${cmd.description || cmd.name}</div>`;
+    const key = document.createElement('div');
+    key.className = 'settings-desc';
+    key.textContent = cmd.shortcut || 'Not set — likely conflicts with another extension';
+    row.appendChild(text);
+    row.appendChild(key);
+    grp.appendChild(row);
+  }
+  card.appendChild(grp);
+
+  const changeGrp = document.createElement('div');
+  changeGrp.className = 'settings-group';
+  const changeRow = document.createElement('div');
+  changeRow.className = 'settings-row';
+  const changeText = document.createElement('div');
+  changeText.className = 'settings-text';
+  changeText.innerHTML = `<div class="settings-desc">Shortcuts are rebound in Chrome's own settings — reassign any that are unset or conflicting.</div>`;
+  const changeBtn = document.createElement('button');
+  changeBtn.className = 'bulk-btn';
+  changeBtn.textContent = 'Change shortcuts…';
+  changeBtn.addEventListener('click', () => chrome.tabs.create({ url: 'chrome://extensions/shortcuts' }));
+  changeRow.appendChild(changeText);
+  changeRow.appendChild(changeBtn);
+  changeGrp.appendChild(changeRow);
+  card.appendChild(changeGrp);
+
+  return card;
 }
 
 // ─── Backup & Restore (JSON export / import) ───────────────────────────────────
