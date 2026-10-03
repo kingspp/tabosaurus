@@ -29,6 +29,19 @@ test('onCreated files a new tab into the Inbox and counts one open', async () =>
   assert.equal(s.urlStats['https://a.com/x'].count, 1);
 });
 
+test('organic tab open records firstLoadMs (real Chrome fires onCreated with a blank url, not the real one)', async () => {
+  const mock = await boot();
+  // Real Chrome: Tab.url is "" at creation time; the target lives in pendingUrl
+  // until navigation commits. Our fixtures elsewhere pass the real url directly,
+  // which the service worker never actually sees this early.
+  await fire(mock, 'onCreated', { id: 1, windowId: 1, url: '', pendingUrl: 'https://a.com/x', title: '' });
+  await fire(mock, 'onUpdated', 1, { status: 'complete' }, { id: 1, windowId: 1, url: 'https://a.com/x', title: 'A' });
+  const s = await getState(mock);
+  const e = Object.values(s.tabs);
+  assert.equal(e.length, 1);
+  assert.ok(e[0].firstLoadMs !== null, 'firstLoadMs recorded for an organically opened tab');
+});
+
 test('a one-off tab is discarded on close (frequency below threshold)', async () => {
   const mock = await boot();
   await fire(mock, 'onCreated', { id: 1, windowId: 1, url: 'https://a.com/x', title: 'A' });

@@ -587,7 +587,11 @@ try {
 
 chrome.tabs.onCreated.addListener(tab => {
   if (!state) return;
-  if (isExtensionUrl(tab.url)) return;
+  // Chrome.tabs.create / a middle-clicked link fires onCreated with tab.url
+  // still "" — the destination lives in pendingUrl until navigation commits.
+  // Checking url alone meant every organically-opened tab looked like an
+  // extension/chrome-internal page and never got its load timer started.
+  if (isExtensionUrl(tab.pendingUrl || tab.url)) return;
   if (findEntryByLiveId(tab.id)) return;
   // A tab opened from another tab (e.g. middle-click, target=_blank) joins the
   // opener's project when that opener is tracked — otherwise fall back to the
