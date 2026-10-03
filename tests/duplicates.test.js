@@ -58,3 +58,23 @@ test('getDuplicateCount and mergeDuplicates agree on the count', async () => {
   const merge = await send(mock, { type: 'mergeDuplicates' });
   assert.equal(count.extraTabs, merge.merged);
 });
+
+test('syncLiveTabs (e.g. on extension reload) absorbs a saved duplicate into the matching live entry', async () => {
+  const mock = await boot({
+    fixture: state({
+      tabs: [
+        entry({ id: 'live',  url: 'https://lucid.app/documents', liveTabId: 9000, liveWindowId: 1 }),
+        entry({ id: 'saved', url: 'https://lucid.app/documents', liveTabId: null }),
+      ],
+    }),
+    liveTabs: [{ id: 9000, url: 'https://lucid.app/documents', title: 'Documents' }],
+  });
+
+  // syncLiveTabs runs on onInstalled (fired when the extension is reloaded).
+  await mock.listeners.onInstalled[0]({ reason: 'update' });
+
+  const s = await getState(mock);
+  assert.deepEqual(Object.keys(s.tabs), ['live'], 'saved duplicate is folded into the live entry');
+  assert.equal(s.tabs.live.liveTabId, 9000);
+  assert.deepEqual(mock.calls.tabsRemove, [], 'the open tab itself is never touched');
+});

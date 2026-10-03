@@ -69,6 +69,43 @@ test('a tab filed into a project is kept on close even at frequency 1', async ()
   assert.equal(survivors[0].kept, true);
 });
 
+test("reopening a saved tab's URL in a new Chrome tab reattaches instead of duplicating", async () => {
+  const mock = await boot();
+  await fire(mock, 'onCreated', { id: 1, windowId: 1, url: 'https://a.com/x', title: 'A' });
+  let s = await getState(mock);
+  const id = Object.keys(s.tabs)[0];
+  const { projectId } = await send(mock, { type: 'createProject', name: 'Work' });
+  await send(mock, { type: 'assignTab', tabEntryId: id, toProjectId: projectId });
+  await fire(mock, 'onRemoved', 1);
+
+  // User opens the same URL in a brand-new Chrome tab (different tab id) —
+  // not through Tabosaurus's own focus-existing-tab flow.
+  await fire(mock, 'onCreated', { id: 2, windowId: 1, url: 'https://a.com/x', title: 'A' });
+
+  s = await getState(mock);
+  const entries = Object.values(s.tabs);
+  assert.equal(entries.length, 1, 'reopened tab reattaches to the saved entry instead of duplicating');
+  assert.equal(entries[0].liveTabId, 2);
+  assert.equal(entries[0].projectId, projectId, 'stays filed in its project');
+});
+
+test('Google Calendar week-view visits collapse to one entry despite the date changing every week', async () => {
+  const mock = await boot();
+  const weekUrls = [
+    'https://calendar.google.com/calendar/u/0/r/week/2026/9/28',
+    'https://calendar.google.com/calendar/u/0/r/week/2026/10/5',
+    'https://calendar.google.com/calendar/u/0/r/week/2026/10/12',
+  ];
+  for (let i = 0; i < weekUrls.length; i++) {
+    await fire(mock, 'onCreated', { id: i + 1, windowId: 1, url: weekUrls[i], title: 'Calendar' });
+    await fire(mock, 'onRemoved', i + 1);
+  }
+  const s = await getState(mock);
+  const kept = Object.values(s.tabs);
+  assert.equal(kept.length, 1, 'weekly visits collapse into one entry instead of one-per-week');
+  assert.equal(kept[0].kept, true, 'the collapsed entry reaches keepThreshold like a normal frequent visit');
+});
+
 test('navigating an existing tab to a new URL counts a second open', async () => {
   const mock = await boot();
   await fire(mock, 'onCreated', { id: 1, windowId: 1, url: 'https://a.com/x', title: 'A' });

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.3
+
+- Reopening a tab you'd already saved into a project now reattaches to that
+  saved entry instead of creating a duplicate; stale duplicates left over
+  from before this existed are absorbed automatically on the next tab sync.
+- Google Calendar's day/week/month view URLs (which change the date every
+  visit) now normalize to one entry per view instead of a new one each time.
+
 ## 0.3.2
 
 - Group tabs by open frequency — new "Opens" grouping option, and an open-count

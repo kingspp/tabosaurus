@@ -327,12 +327,32 @@ function findEntryByLiveId(liveTabId) {
 
 // ─── URL frequency (the saved-vs-history differentiator) ──────────────────────
 
-// Normalize so trivial variations (hash, trailing slash) count as the same page.
+// Sites where part of the path is a moving date/period rather than the page's
+// identity — e.g. Google Calendar's week view URL changes every week but it's
+// the same logical tab. Each entry's `path` regex is matched against the
+// pathname and replaced with `replace` so all periods collapse to one key.
+// Keep this scoped to known calendar-style views: a date in the path is often
+// the actual identity of the page (a blog post, a specific event permalink),
+// so don't widen this to a generic "strip any date-shaped segment" rule.
+const VOLATILE_PATH_PATTERNS = [
+  { host: /^calendar\.google\.com$/, path: /^(\/calendar\/u\/\d+\/r\/(?:day|week|month))\/.*$/, replace: '$1' },
+];
+
+function stripVolatilePath(hostname, pathname) {
+  for (const { host, path, replace } of VOLATILE_PATH_PATTERNS) {
+    if (host.test(hostname) && path.test(pathname)) return pathname.replace(path, replace);
+  }
+  return pathname;
+}
+
+// Normalize so trivial variations (hash, trailing slash, known volatile date
+// segments) count as the same page.
 function normUrl(u) {
   try {
     const x = new URL(u);
     x.hash = '';
     let p = x.pathname.replace(/\/+$/, '');
+    p = stripVolatilePath(x.hostname, p);
     return x.origin + p + x.search;
   } catch { return u || ''; }
 }
@@ -440,7 +460,52 @@ function isExtensionUrl(url) {
          url.startsWith('devtools://') || url.startsWith('about:');
 }
 
+// A closed entry whose URL matches a newly-discovered live tab is the same
+// page coming back, not a new one — reattaching to it (instead of creating a
+// second entry) is what keeps an open tab and its saved record as one row
+// instead of two. Picks the most recently active match if more than one.
+function findReusableEntryByUrl(url) {
+  const k = normUrl(url);
+  if (!k) return null;
+  let best = null;
+  for (const t of Object.values(state.tabs)) {
+    if (t.liveTabId !== null) continue;
+    if (normUrl(t.url) !== k) continue;
+    const at = t.lastActiveAt || t.addedAt || 0;
+    if (!best || at > (best.lastActiveAt || best.addedAt || 0)) best = t;
+  }
+  return best;
+}
+
+// A live entry's URL always wins over saved duplicates of the same URL — same
+// rule as mergeDuplicates' "keeperIsLive" branch, just applied automatically
+// on sync so stale duplicates (e.g. ones left over from before entry-reuse
+// existed) disappear on the next reload instead of needing a manual merge.
+// Never touches a Chrome tab: everything deleted here is already closed.
+function absorbDuplicateEntries(liveEntry) {
+  const k = normUrl(liveEntry.url);
+  if (!k) return;
+  for (const t of Object.values(state.tabs)) {
+    if (t.id === liveEntry.id || t.liveTabId !== null) continue;
+    if (normUrl(t.url) !== k) continue;
+    delete state.tabs[t.id];
+  }
+}
+
 function createTabEntry({ url, title, favIconUrl, liveTabId, liveWindowId, projectId }) {
+  const reused = findReusableEntryByUrl(url);
+  if (reused) {
+    reused.liveTabId    = liveTabId    ?? null;
+    reused.liveWindowId = liveWindowId ?? null;
+    if (title)      reused.title      = title;
+    if (favIconUrl) reused.favIconUrl = favIconUrl;
+    const c = tabColors(reused.url, reused.title);
+    reused.letter = c.letter; reused.cb = c.cb; reused.cf = c.cf;
+    recordOpen(reused, url);
+    refreshNotification(reused, false);
+    return reused.id;
+  }
+
   const id = uid();
   const colors = tabColors(url, title);
   const now = Date.now();
@@ -506,6 +571,7 @@ async function syncLiveTabs() {
       const c = tabColors(existing.url, existing.title);
       existing.letter = c.letter; existing.cb = c.cb; existing.cf = c.cf;
       refreshNotification(existing, ct.audible);
+      absorbDuplicateEntries(existing);
     }
   }
   schedSave();
