@@ -149,17 +149,21 @@
       color: var(--text-muted); padding: 7px 10px 6px;
     }
 
-    /* close button on tab rows */
-    .tab-close {
+    /* close/action buttons on tab rows */
+    .tab-close, .tab-action-btn {
       display: none; align-items: center; justify-content: center;
       width: 20px; height: 20px; border-radius: 5px; border: none;
       background: transparent; color: var(--text-muted);
-      font-size: 14px; cursor: pointer; flex: none; padding: 0;
-      transition: background 0.08s, color 0.08s;
+      font-size: 12px; cursor: pointer; flex: none; padding: 0;
+      transition: background 0.08s, color 0.08s; font-weight: 500;
     }
+    .tab-close { font-size: 14px; }
     .tab-close:hover { background: rgba(236,125,144,0.18); color: #ec7d90; }
+    .tab-action-btn:hover { background: rgba(72,212,154,0.18); color: #48d49a; }
     .nav-row:hover .tab-close,
-    .nav-row.selected .tab-close { display: flex; }
+    .nav-row.selected .tab-close,
+    .nav-row:hover .tab-action-btn,
+    .nav-row.selected .tab-action-btn { display: flex; }
 
     /* shared nav-row base */
     .nav-row {
@@ -177,8 +181,10 @@
       background: transparent;
       box-shadow: none;
     }
-    #spotlight.no-hover .nav-row:hover .tab-close { display: none; }
-    #spotlight.no-hover .tab-close:hover { background: transparent; color: var(--text-muted); }
+    #spotlight.no-hover .nav-row:hover .tab-close,
+    #spotlight.no-hover .nav-row:hover .tab-action-btn { display: none; }
+    #spotlight.no-hover .tab-close:hover,
+    #spotlight.no-hover .tab-action-btn:hover { background: transparent; color: var(--text-muted); }
 
     /* tab rows */
     .tab-fav {
@@ -289,6 +295,10 @@
       <div id="notif-section" class="hidden">
         <div class="section-label notif-label">⦿ Needs attention</div>
         <div id="notif-list"></div>
+      </div>
+      <div id="pinned-section" class="hidden">
+        <div class="section-label">📌 Pinned</div>
+        <div id="pinned-list"></div>
       </div>
       <div id="tabs-section">
         <div class="section-label" id="tabs-label">Recent tabs</div>
@@ -497,30 +507,64 @@
   }
 
   // ── Tab results ───────────────────────────────────────────────────────────────
+  // Ranking lives in the pure TabosaurusRank module (rank.js, injected just
+  // before this file) so it's shared with the popup fallback and can be
+  // unit-tested/benchmarked headlessly.
+  function getPinnedTabs() {
+    if (typeof TabosaurusRank === 'undefined') return [];
+    return TabosaurusRank.getPinnedTabs(tabosaurusState);
+  }
+
+  function renderPinnedResults(tabs) {
+    const section = root.getElementById('pinned-section');
+    const list    = root.getElementById('pinned-list');
+    list.innerHTML = '';
+    if (!tabs.length) { section.classList.add('hidden'); return; }
+    section.classList.remove('hidden');
+    tabs.forEach(tab => {
+      const isLive = tab.liveTabId !== null;
+      const proj   = tabosaurusState?.projects?.[tab.projectId];
+      const row    = document.createElement('div');
+      row.className = 'tab-row nav-row';
+      row.dataset.type = 'tab';
+      row.dataset.id   = tab.id;
+      row.appendChild(faviconEl(tab.favIconUrl, tab.letter, tab.cb, tab.cf));
+      const body = document.createElement('div');
+      body.className = 'tab-body';
+      body.innerHTML = `
+        <div class="tab-title-text">${esc(tab.title || tab.url || '(no title)')}</div>
+        <div class="tab-url-text">${esc(shortUrl(tab.url))}</div>`;
+      const meta = document.createElement('div');
+      meta.className = 'tab-meta';
+      meta.innerHTML = `
+        ${proj ? `<div class="proj-tag"><span class="proj-dot" style="background:${proj.color}"></span>${esc(proj.name)}</div>` : ''}
+        <div class="state-tag" style="color:${isLive ? '#5ed0a4' : '#7a7b82'}">
+          <span class="state-dot" style="background:${isLive ? '#3ac08a' : '#5a5b62'}"></span>
+          ${isLive ? 'Open' : 'Saved'}
+        </div>`;
+      const unpinBtn = document.createElement('button');
+      unpinBtn.className = 'tab-action-btn';
+      unpinBtn.title = 'Unpin tab';
+      unpinBtn.innerHTML = '📌';
+      unpinBtn.addEventListener('click', e => { e.stopPropagation(); unpinTabEntry(tab.id); });
+      const closeBtn = document.createElement('button');
+      closeBtn.className = 'tab-close';
+      closeBtn.title = 'Close tab';
+      closeBtn.textContent = '×';
+      closeBtn.addEventListener('click', e => { e.stopPropagation(); closeTabEntry(tab.id); });
+      row.appendChild(body);
+      row.appendChild(meta);
+      row.appendChild(unpinBtn);
+      row.appendChild(closeBtn);
+      row.addEventListener('click', () => jumpToTab(tab.id));
+      row.addEventListener('mouseenter', () => { if (!mouseHasMoved) return; selIdx = navRows().indexOf(row); highlightSel(); });
+      list.appendChild(row);
+    });
+  }
+
   function getTabResults() {
-    if (!tabosaurusState?.tabs) return [];
-    const tabs = Object.values(tabosaurusState.tabs);
-    const q = query.trim().toLowerCase();
-    if (!q) {
-      const limit = tabosaurusState?.settings?.spotlightResultLimit ?? 10;
-      return tabs
-        .sort((a, b) => {
-          const aLive = a.liveTabId !== null ? 1 : 0;
-          const bLive = b.liveTabId !== null ? 1 : 0;
-          if (bLive !== aLive) return bLive - aLive;
-          return (b.lastActiveAt ?? b.addedAt) - (a.lastActiveAt ?? a.addedAt);
-        })
-        .slice(0, limit);
-    }
-    const scored = [];
-    for (const tab of tabs) {
-      const hay = `${tab.title} ${tab.url} ${projectName(tab.projectId)}`.toLowerCase();
-      if (hay.includes(q)) {
-        const ti = tab.title.toLowerCase().indexOf(q);
-        scored.push({ tab, score: ti >= 0 ? ti : 1000 });
-      }
-    }
-    return scored.sort((a, b) => a.score - b.score).slice(0, 12).map(s => s.tab);
+    if (typeof TabosaurusRank === 'undefined') return [];
+    return TabosaurusRank.getTabResults(tabosaurusState, query);
   }
 
   // ── Notification tabs (Needs attention) ────────────────────────────────────────
@@ -604,6 +648,11 @@
           <span class="state-dot" style="background:${isLive ? '#3ac08a' : '#5a5b62'}"></span>
           ${isLive ? 'Open' : 'Saved'}
         </div>`;
+      const pinBtn = document.createElement('button');
+      pinBtn.className = 'tab-action-btn';
+      pinBtn.title = 'Pin tab';
+      pinBtn.innerHTML = '📌';
+      pinBtn.addEventListener('click', e => { e.stopPropagation(); pinTabEntry(tab.id); });
       const closeBtn = document.createElement('button');
       closeBtn.className = 'tab-close';
       closeBtn.title = 'Close tab';
@@ -611,6 +660,7 @@
       closeBtn.addEventListener('click', e => { e.stopPropagation(); closeTabEntry(tab.id); });
       row.appendChild(body);
       row.appendChild(meta);
+      row.appendChild(pinBtn);
       row.appendChild(closeBtn);
       row.addEventListener('click', () => jumpToTab(tab.id));
       row.addEventListener('mouseenter', () => { if (!mouseHasMoved) return; selIdx = navRows().indexOf(row); highlightSel(); });
@@ -764,9 +814,11 @@
 
   // ── Update results ────────────────────────────────────────────────────────────
   function updateResults() {
-    const notifTabs = getNotificationTabs();
-    const notifIds  = new Set(notifTabs.map(t => t.id));
-    const tabResults = getTabResults().filter(t => !notifIds.has(t.id));
+    const notifTabs  = getNotificationTabs();
+    const notifIds   = new Set(notifTabs.map(t => t.id));
+    const pinnedTabs = query.trim() ? [] : getPinnedTabs();
+    const pinnedIds  = new Set(pinnedTabs.map(t => t.id));
+    const tabResults = getTabResults().filter(t => !notifIds.has(t.id) && !pinnedIds.has(t.id));
     const sxsEnabled = tabosaurusState?.settings?.openSideBySide !== false;
     const cmdResults = COMMANDS.filter(c =>
       (c.action !== 'sideBySide' || sxsEnabled) &&
@@ -774,6 +826,7 @@
     );
 
     renderNotificationResults(notifTabs);
+    renderPinnedResults(pinnedTabs);
     renderTabResults(tabResults);
     renderCommandResults(cmdResults);
     renderSearchRow(query.trim());
@@ -884,6 +937,16 @@
     updateResults();
   }
 
+  async function pinTabEntry(tabEntryId) {
+    await sendMsg({ type: 'pinTab', tabEntryId });
+    updateResults();
+  }
+
+  async function unpinTabEntry(tabEntryId) {
+    await sendMsg({ type: 'unpinTab', tabEntryId });
+    updateResults();
+  }
+
   async function deleteHistoryEntry(url) {
     await sendMsg({ type: 'deleteHistory', url });
     updateResults();
@@ -927,7 +990,10 @@
     try {
       const resp = await sendMsg({ type: 'getState' });
       tabosaurusState = resp.state;
-    } catch {
+    } catch (e) {
+      // If the extension was reloaded while this overlay was open, bail out
+      // immediately — the isolated world (and TabosaurusRank) may be gone.
+      if (e?.message?.includes('Extension context invalidated')) return;
       tabosaurusState = { projects: {}, projectOrder: [], tabs: {}, settings: {} };
     }
     applyTheme(tabosaurusState?.settings);

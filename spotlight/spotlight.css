@@ -139,15 +139,19 @@ html, body {
   padding: 7px 10px 6px;
 }
 
-/* ── Close button on tab rows ── */
-.tab-close {
+/* ── Action buttons on tab rows ── */
+.tab-action-btn, .tab-close {
   display: none; align-items: center; justify-content: center;
   width: 20px; height: 20px; border-radius: 5px; border: none;
   background: transparent; color: var(--text-muted);
-  font-size: 14px; cursor: pointer; flex: none; padding: 0;
+  font-size: 12px; cursor: pointer; flex: none; padding: 0;
   transition: background 0.08s, color 0.08s;
+  font-weight: 500;
 }
 .tab-close:hover { background: rgba(236,125,144,0.18); color: #ec7d90; }
+.tab-action-btn:hover { background: rgba(72,212,154,0.18); color: #48d49a; }
+.nav-row:hover .tab-action-btn,
+.nav-row.selected .tab-action-btn,
 .nav-row:hover .tab-close,
 .nav-row.selected .tab-close { display: flex; }
 

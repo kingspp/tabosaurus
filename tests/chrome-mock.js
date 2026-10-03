@@ -51,6 +51,7 @@ export function installChrome({ liveTabs = [] } = {}) {
     tabsRemove:    [],
     tabsUpdate:    [],
     tabsMove:      [],
+    tabsDiscard:   [],
     windowsCreate: [],
     windowsUpdate: [],
     windowsGet:    [],
@@ -139,6 +140,12 @@ export function installChrome({ liveTabs = [] } = {}) {
         }
         return arr.map(id => openTabs.get(id)).filter(Boolean);
       },
+      async discard(id) {
+        calls.tabsDiscard.push(id);
+        const t = openTabs.get(id);
+        if (t) t.discarded = true;
+        return t;
+      },
       onCreated:   { addListener: addListener(listeners.tabsOnCreated) },
       onUpdated:   { addListener: addListener(listeners.tabsOnUpdated) },
       onRemoved:   { addListener: addListener(listeners.tabsOnRemoved) },
@@ -193,7 +200,13 @@ export function installChrome({ liveTabs = [] } = {}) {
     },
 
     commands: { onCommand: { addListener: addListener(listeners.command) } },
-    action:   { onClicked:  { addListener: addListener(listeners.actionClicked) } },
+    action: {
+      onClicked:              { addListener: addListener(listeners.actionClicked) },
+      async setBadgeText()          {},
+      async setTitle()              {},
+      async setBadgeBackgroundColor() {},
+      async setBadgeTextColor()     {},
+    },
     sidePanel: { async setPanelBehavior() {} },
     scripting: {
       async executeScript(opts) { calls.executeScript.push(opts); return []; },

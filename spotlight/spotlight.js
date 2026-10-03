@@ -86,33 +86,18 @@ function scrollSelIntoView() {
 
 // ─── Tab results ──────────────────────────────────────────────────────────────
 
-function getTabResults() {
-  if (!tabosaurusState?.tabs) return [];
-  const tabs = Object.values(tabosaurusState.tabs);
-  const q = query.trim().toLowerCase();
-  if (!q) {
-    const limit = tabosaurusState?.settings?.spotlightResultLimit ?? 10;
-    return tabs
-      .sort((a, b) => {
-        const aLive = a.liveTabId !== null ? 1 : 0;
-        const bLive = b.liveTabId !== null ? 1 : 0;
-        if (bLive !== aLive) return bLive - aLive;
-        return (b.lastActiveAt ?? b.addedAt) - (a.lastActiveAt ?? a.addedAt);
-      })
-      .slice(0, limit);
-  }
-  const scored = [];
-  for (const tab of tabs) {
-    const hay = `${tab.title} ${tab.url} ${projectName(tab.projectId)}`.toLowerCase();
-    if (hay.includes(q)) {
-      const ti = tab.title.toLowerCase().indexOf(q);
-      scored.push({ tab, score: ti >= 0 ? ti : 1000 });
-    }
-  }
-  return scored.sort((a, b) => a.score - b.score).slice(0, 12).map(s => s.tab);
+// Ranking lives in the pure, DOM-free TabosaurusRank module (rank.js, loaded as
+// a classic <script> before this one) so it can be unit-tested and benchmarked
+// headlessly. These thin wrappers pass in the current state/query.
+function getPinnedTabs() {
+  return TabosaurusRank.getPinnedTabs(tabosaurusState);
 }
 
-function projectName(pid) { return tabosaurusState?.projects?.[pid]?.name || ''; }
+function getTabResults() {
+  return TabosaurusRank.getTabResults(tabosaurusState, query);
+}
+
+function projectName(pid) { return TabosaurusRank.projectName(tabosaurusState, pid); }
 
 function makeFaviconEl(favIconUrl, letter, cb, cf) {
   const wrap = document.createElement('div');
@@ -193,6 +178,53 @@ function renderNotificationResults(tabs) {
   });
 }
 
+function renderPinnedResults(tabs) {
+  const section = document.getElementById('pinned-section');
+  const list    = document.getElementById('pinned-list');
+  list.innerHTML = '';
+  if (!tabs.length) { section.classList.add('hidden'); return; }
+  section.classList.remove('hidden');
+  tabs.forEach(tab => {
+    const isLive = tab.liveTabId !== null;
+    const proj   = tabosaurusState.projects[tab.projectId];
+    const row    = document.createElement('div');
+    row.className = 'tab-row nav-row';
+    row.dataset.type = 'tab';
+    row.dataset.id   = tab.id;
+    row.appendChild(makeFaviconEl(tab.favIconUrl, tab.letter, tab.cb, tab.cf));
+    const body = document.createElement('div');
+    body.className = 'tab-body';
+    body.innerHTML = `
+      <div class="tab-title-text">${esc(tab.title || tab.url || '(no title)')}</div>
+      <div class="tab-url-text">${esc(shortUrl(tab.url))}</div>`;
+    const meta = document.createElement('div');
+    meta.className = 'tab-meta';
+    meta.innerHTML = `
+      ${proj ? `<div class="proj-tag"><span class="proj-dot" style="background:${proj.color}"></span>${esc(proj.name)}</div>` : ''}
+      <div class="state-tag" style="color:${isLive ? '#5ed0a4' : '#7a7b82'}">
+        <span class="state-dot" style="background:${isLive ? '#3ac08a' : '#5a5b62'}"></span>
+        ${isLive ? 'Open' : 'Saved'}
+      </div>`;
+    const pinBtn = document.createElement('button');
+    pinBtn.className = 'tab-action-btn';
+    pinBtn.title = 'Unpin tab';
+    pinBtn.innerHTML = '📌';
+    pinBtn.addEventListener('click', e => { e.stopPropagation(); unpinTabEntry(tab.id); });
+    const closeBtn = document.createElement('button');
+    closeBtn.className = 'tab-close';
+    closeBtn.title = 'Close tab';
+    closeBtn.textContent = '×';
+    closeBtn.addEventListener('click', e => { e.stopPropagation(); closeTabEntry(tab.id); });
+    row.appendChild(body);
+    row.appendChild(meta);
+    row.appendChild(pinBtn);
+    row.appendChild(closeBtn);
+    row.addEventListener('click', () => jumpToTab(tab.id));
+    row.addEventListener('mouseenter', () => { if (!mouseHasMoved) return; selIdx = navRows().indexOf(row); highlightSel(); });
+    list.appendChild(row);
+  });
+}
+
 function renderTabResults(tabs) {
   const list = document.getElementById('tabs-list');
   list.innerHTML = '';
@@ -218,6 +250,11 @@ function renderTabResults(tabs) {
           <span class="state-dot" style="background:${isLive ? '#3ac08a' : '#5a5b62'}"></span>
           ${isLive ? 'Open' : 'Saved'}
         </div>`;
+      const pinBtn = document.createElement('button');
+      pinBtn.className = 'tab-action-btn';
+      pinBtn.title = 'Pin tab';
+      pinBtn.innerHTML = '📌';
+      pinBtn.addEventListener('click', e => { e.stopPropagation(); pinTabEntry(tab.id); });
       const closeBtn = document.createElement('button');
       closeBtn.className = 'tab-close';
       closeBtn.title = 'Close tab';
@@ -225,6 +262,7 @@ function renderTabResults(tabs) {
       closeBtn.addEventListener('click', e => { e.stopPropagation(); closeTabEntry(tab.id); });
       row.appendChild(body);
       row.appendChild(meta);
+      row.appendChild(pinBtn);
       row.appendChild(closeBtn);
     row.addEventListener('click',      () => jumpToTab(tab.id));
     row.addEventListener('mouseenter', () => { if (!mouseHasMoved) return; selIdx = navRows().indexOf(row); highlightSel(); });
@@ -382,7 +420,9 @@ function updateResults() {
   if (pickerMode) { renderProjectPicker(); return; }
   const notifTabs = getNotificationTabs();
   const notifIds  = new Set(notifTabs.map(t => t.id));
-  const tabResults = getTabResults().filter(t => !notifIds.has(t.id));
+  const pinnedTabs = query.trim() ? [] : getPinnedTabs();
+  const pinnedIds = new Set(pinnedTabs.map(t => t.id));
+  const tabResults = getTabResults().filter(t => !notifIds.has(t.id) && !pinnedIds.has(t.id));
   const sxsEnabled = tabosaurusState?.settings?.openSideBySide !== false;
   const cmdResults = COMMANDS.filter(c =>
     (c.action !== 'sideBySide' || sxsEnabled) &&
@@ -390,6 +430,7 @@ function updateResults() {
   );
 
   renderNotificationResults(notifTabs);
+  renderPinnedResults(pinnedTabs);
   renderTabResults(tabResults);
   renderCommandResults(cmdResults);
   renderSearchRow(query.trim());
@@ -463,6 +504,16 @@ async function jumpToTab(tabEntryId) {
 
 async function closeTabEntry(tabEntryId) {
   await chrome.runtime.sendMessage({ type: 'closeTab', tabEntryId });
+  updateResults();
+}
+
+async function pinTabEntry(tabEntryId) {
+  await chrome.runtime.sendMessage({ type: 'pinTab', tabEntryId });
+  updateResults();
+}
+
+async function unpinTabEntry(tabEntryId) {
+  await chrome.runtime.sendMessage({ type: 'unpinTab', tabEntryId });
   updateResults();
 }
 

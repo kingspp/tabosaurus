@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Tabosaurus",
   "short_name": "Tabosaurus",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Your tabs grew into something prehistoric. Organize, find, and prune your open tabs — all local, no sync, no server.",
   "permissions": ["tabs", "storage", "sidePanel", "commands", "windows", "scripting", "activeTab", "history", "bookmarks"],
   "host_permissions": ["<all_urls>"],

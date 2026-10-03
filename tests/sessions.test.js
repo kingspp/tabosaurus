@@ -90,6 +90,30 @@ test('restoreProject records restore timing on lazy restore', async () => {
   assert.ok(s.tabs.t1.restoreLoadMs != null, 'restoreLoadMs recorded');
 });
 
+test('restoreProject discards background tabs when rebuilding a window layout (lazyRestore default on)', async () => {
+  const fix = state({
+    projects: [{ id: 'p1', name: 'Work' }],
+    tabs: [
+      entry({ id: 't1', projectId: 'p1', url: 'https://a', liveTabId: null }),
+      entry({ id: 't2', projectId: 'p1', url: 'https://b', liveTabId: null }),
+      entry({ id: 't3', projectId: 'p1', url: 'https://c', liveTabId: null }),
+    ],
+    windowLayouts: {
+      p1: { windows: [{ tabIds: ['t1', 't2', 't3'], bounds: null }] },
+    },
+  });
+  const mock = await boot({ fixture: fix });
+  await send(mock, { type: 'restoreProject', projectId: 'p1' });
+
+  const s = await getState(mock);
+  const focusedId = s.tabs.t1.liveTabId; // first tab in the window — the one Chrome focuses
+  // Every tab but the focused one should be discarded immediately, so Chrome
+  // never has to fully load (and Memory Saver never has to reclaim) tabs the
+  // user isn't looking at yet.
+  assert.deepEqual(mock.calls.tabsDiscard.sort(), [s.tabs.t2.liveTabId, s.tabs.t3.liveTabId].sort());
+  assert.ok(!mock.calls.tabsDiscard.includes(focusedId), 'the focused tab is left loaded');
+});
+
 test('restoreProject records restore timing for all tabs in window layout', async () => {
   const fix = state({
     projects: [{ id: 'p1', name: 'Work' }],

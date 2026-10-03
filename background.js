@@ -369,10 +369,18 @@ function isKeepWorthy(entry) {
 // Notification signal #1: many web apps encode an unread count in the document
 // title — "(3) Inbox", "[5] Slack", or a bullet prefix like "• WhatsApp".
 // Returns the parsed count (a bullet with no number counts as 1), else 0.
+//
+// Bracket discipline: parentheses "(N)" are the near-universal unread convention
+// (Gmail "Inbox (728)", Slack "(3)") so we trust them anywhere in the title.
+// Square brackets / braces, by contrast, are far more often IDs or sprint numbers
+// than unread counts (Jira sprint "ABC [83]", issue keys "[PROJ-12]"), so we only
+// trust "[N]" / "{N}" at the very start of the title — where genuine badge counts
+// like "[5] Slack" sit — and ignore them mid- or end-title.
 function parseUnreadCount(title) {
   if (!title) return 0;
   if (/^\s*[•●∙‧·*]\s/.test(title) || /^\s*[•●∙‧·]/.test(title)) return 1;
-  const m = title.match(/[(\[{]\s*(\d{1,4})\+?\s*[)\]}]/);
+  let m = title.match(/[(]\s*(\d{1,4})\+?\s*[)]/);
+  if (!m) m = title.match(/^\s*[\[{]\s*(\d{1,4})\+?\s*[\]}]/);
   if (m) {
     const n = parseInt(m[1], 10);
     return Number.isFinite(n) && n > 0 ? n : 0;
@@ -393,6 +401,31 @@ function clearNotification(entry) {
   if (!entry) return;
   entry.unreadCount = 0;
   entry.audible = false;
+}
+
+// Query Chrome for every live tab and refresh notification fields from the
+// current title/audible state.  Called before getState so callers (spotlight,
+// sidebar) always receive up-to-date counts even after a service-worker restart
+// or a title change that happened while the worker was sleeping.
+async function refreshAllLiveNotifications() {
+  if (!state) return;
+  try {
+    const liveTabs = await chrome.tabs.query({});
+    const byId = new Map(liveTabs.map(t => [t.id, t]));
+    let dirty = false;
+    for (const entry of Object.values(state.tabs)) {
+      if (entry.liveTabId === null) continue;
+      const ct = byId.get(entry.liveTabId);
+      if (!ct) continue;
+      if (ct.title)                entry.title  = ct.title;
+      if (ct.favIconUrl)           entry.favIconUrl = ct.favIconUrl;
+      const prevCount   = entry.unreadCount;
+      const prevAudible = entry.audible;
+      refreshNotification(entry, ct.audible);
+      if (entry.unreadCount !== prevCount || entry.audible !== prevAudible) dirty = true;
+    }
+    if (dirty) schedSave();
+  } catch { /* non-fatal — stale counts are better than a broken spotlight */ }
 }
 
 function tabColors(url, title) {
@@ -479,6 +512,10 @@ async function syncLiveTabs() {
 }
 
 // ─── Chrome tab event listeners ───────────────────────────────────────────────
+// Defensive try-catch: on a very first install (or service-worker restart race)
+// chrome.tabs may briefly be undefined. Wrapping here prevents the worker from
+// crashing; it re-registers cleanly on the next wake cycle.
+try {
 
 chrome.tabs.onCreated.addListener(tab => {
   if (!state) return;
@@ -583,8 +620,16 @@ chrome.tabs.onAttached.addListener((tabId, info) => {
 chrome.tabs.onActivated.addListener(({ tabId }) => {
   if (!state) return;
   const entry = findEntryByLiveId(tabId);
-  if (entry) { entry.lastActiveAt = Date.now(); schedSave(); }
+  if (entry) {
+    entry.lastActiveAt = Date.now();
+    clearNotification(entry);
+    schedSave();
+  }
 });
+
+} catch (e) {
+  console.warn('[Tabosaurus] tab listener registration deferred (service worker init race):', e.message);
+}
 
 // ─── Keyboard commands ────────────────────────────────────────────────────────
 
@@ -629,7 +674,9 @@ async function openSpotlight() {
     if (activeTab && !isRestrictedUrl(activeTab.url)) {
       await chrome.scripting.executeScript({
         target: { tabId: activeTab.id },
-        files:  ['spotlight/overlay.js'],
+        // rank.js must load first — it defines TabosaurusRank, which overlay.js
+        // uses for ranking. Both run in the same isolated world.
+        files:  ['spotlight/rank.js', 'spotlight/overlay.js'],
       });
       injected = true;
     }
@@ -684,6 +731,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
       // ── Read ──────────────────────────────────────────────────────────────
       case 'getState':
+        await refreshAllLiveNotifications();
         sendResponse({ ok: true, state });
         break;
 
@@ -1079,6 +1127,16 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                 pendingLoads.set(ct.id, { entryId, startAt: restoreStart, isRestore: true });
               }
             });
+            // windows.create({url: [...]}) loads every tab at once — the first
+            // (focused) tab aside, that's a pile of live renderers Memory Saver
+            // never gets a chance to touch. Discard the rest immediately so
+            // Chrome lazily reloads them on focus, same as its own session
+            // restore.
+            if (state.settings.lazyRestore) {
+              for (const ct of newWin.tabs?.slice(1) ?? []) {
+                try { await chrome.tabs.discard(ct.id); } catch {}
+              }
+            }
           }
         } else if (state.settings.lazyRestore) {
           const first = projectTabs[0];
@@ -1197,6 +1255,27 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         // No need to persist every hover; debounce via schedSave
         schedSave();
         updateActionBadge(); // reflect the new active project on the icon immediately
+        sendResponse({ ok: true });
+        break;
+      }
+
+      // ── Tab pinning ───────────────────────────────────────────────────────
+      case 'pinTab': {
+        const { tabEntryId } = msg;
+        if (state.tabs[tabEntryId]) {
+          state.tabs[tabEntryId].pinned = true;
+          await commitSave();
+        }
+        sendResponse({ ok: true });
+        break;
+      }
+
+      case 'unpinTab': {
+        const { tabEntryId } = msg;
+        if (state.tabs[tabEntryId]) {
+          state.tabs[tabEntryId].pinned = false;
+          await commitSave();
+        }
         sendResponse({ ok: true });
         break;
       }
