@@ -172,20 +172,13 @@
       padding: 9px 11px; border-radius: 10px; cursor: pointer;
       transition: background 0.08s;
     }
-    .nav-row:hover, .nav-row.selected {
+    /* Highlight is driven only by .selected (mouse and keyboard both route
+       through selIdx + highlightSel()) so there's a single source of truth
+       and never two rows lit at once. */
+    .nav-row.selected {
       background: var(--accent-bg);
       box-shadow: inset 2px 0 0 var(--accent-side);
     }
-    /* Suppress CSS :hover highlight until the user actually moves the mouse.
-       .no-hover is added on open and removed on the first mousemove. */
-    #spotlight.no-hover .nav-row:hover {
-      background: transparent;
-      box-shadow: none;
-    }
-    #spotlight.no-hover .nav-row:hover .tab-close,
-    #spotlight.no-hover .nav-row:hover .tab-action-btn { display: none; }
-    #spotlight.no-hover .tab-close:hover,
-    #spotlight.no-hover .tab-action-btn:hover { background: transparent; color: var(--text-muted); }
 
     /* tab rows */
     .tab-fav {
@@ -245,7 +238,6 @@
       padding: 9px 11px; border-radius: 10px; cursor: pointer;
       transition: background 0.08s;
     }
-    .cmd-row:hover { background: var(--accent-bg); }
     .cmd-icon {
       width: 26px; height: 26px; border-radius: 7px;
       background: var(--icon-bg); color: var(--text-muted);
@@ -1044,8 +1036,7 @@
     panel.addEventListener('keydown', handleKey);
 
     mouseHasMoved = false;
-    panel.classList.add('no-hover');
-    host.addEventListener('mousemove', () => { mouseHasMoved = true; panel.classList.remove('no-hover'); }, { once: true });
+    host.addEventListener('mousemove', () => { mouseHasMoved = true; }, { once: true });
 
     panel.addEventListener('mousedown', e => e.stopPropagation());
     host.addEventListener('mousedown', () => close());
