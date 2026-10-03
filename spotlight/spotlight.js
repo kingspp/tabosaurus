@@ -86,6 +86,25 @@ function scrollSelIntoView() {
   document.querySelector('.nav-row.selected')?.scrollIntoView({ block: 'nearest' });
 }
 
+// The results list has a visible scrollbar, so the user can scroll it with
+// the mouse wheel/trackpad without touching selIdx. If that leaves the
+// selected row outside the current view, arrow-key nav must not move
+// relative to that stale index — it'd jump the list to wherever that row
+// happens to be. Re-anchor selIdx to a row that's actually visible first.
+function reanchorSelToView() {
+  const wrap = document.getElementById('results-wrap');
+  const sel  = navRows()[selIdx];
+  if (!wrap || !sel) return;
+  const wrapRect = wrap.getBoundingClientRect();
+  const selRect  = sel.getBoundingClientRect();
+  if (selRect.bottom > wrapRect.top && selRect.top < wrapRect.bottom) return; // already visible
+  const visibleIdx = navRows().findIndex(row => {
+    const r = row.getBoundingClientRect();
+    return r.bottom > wrapRect.top && r.top < wrapRect.bottom;
+  });
+  if (visibleIdx !== -1) selIdx = visibleIdx;
+}
+
 // ─── Tab results ──────────────────────────────────────────────────────────────
 
 // Ranking lives in the pure, DOM-free TabosaurusRank module (rank.js, loaded as
@@ -498,10 +517,12 @@ function handleKey(e) {
 
   if (e.key === 'ArrowDown') {
     e.preventDefault();
+    reanchorSelToView();
     selIdx = Math.min(selIdx + 1, rows.length - 1);
     highlightSel(); scrollSelIntoView();
   } else if (e.key === 'ArrowUp') {
     e.preventDefault();
+    reanchorSelToView();
     selIdx = Math.max(selIdx - 1, 0);
     highlightSel(); scrollSelIntoView();
   } else if (e.key === 'Enter') {
