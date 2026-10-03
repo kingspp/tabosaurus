@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.5
 
 - New tabs opened from another tab (middle-click, "open in new tab") now
   inherit that tab's project instead of always following the routing

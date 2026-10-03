@@ -8,9 +8,19 @@
 (function (root) {
   root.TABOSAURUS_CHANGELOG = [
     {
-      version: '0.3.4',
+      version: '0.3.5',
       date: 'Oct 2026',
       tag: 'Latest',
+      items: [
+        "Links you open from a tab now join that tab's project automatically (Settings → \"Links follow their project\")",
+        "Park a project: close just its tabs, keep them saved, and restore them later from the project menu",
+        'Spotlight matches each search word separately — "kafka jira" finds Jira tabs in your Kafka project',
+        "Spotlight ranks tabs from the project you're in first, without hiding other matches (Settings → \"Prioritize current project\")",
+      ],
+    },
+    {
+      version: '0.3.4',
+      date: 'Oct 2026',
       items: [
         'Spotlight: type "/" to narrow results to commands only, filtered as you type, with the closest match auto-selected for arrow+Enter use',
       ],
