@@ -53,7 +53,13 @@
         scored.push({ tab, score: ti >= 0 ? ti : 1000 });
       }
     }
-    return scored.sort((a, b) => a.score - b.score).slice(0, 12).map(s => s.tab);
+    scored.sort((a, b) => {
+      const aLive = a.tab.liveTabId !== null ? 1 : 0;
+      const bLive = b.tab.liveTabId !== null ? 1 : 0;
+      if (bLive !== aLive) return bLive - aLive;
+      return a.score - b.score;
+    });
+    return scored.slice(0, 12).map(s => s.tab);
   }
 
   root.TabosaurusRank = { projectName, byLiveThenRecent, getPinnedTabs, getTabResults };
