@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.6
+
+- Fix: `chrome.tabs.onCreated` fires with `tab.url` still `""` for every
+  organically opened tab (the destination lives in `pendingUrl` until
+  navigation commits). The extension-page guard checked `tab.url` alone, so
+  it mistook every new tab for a chrome-internal page and never started its
+  load timer — meaning "Load time saved" on the Stats page could never
+  populate, no matter how long the tool was used.
+
 ## 0.3.5
 
 - New tabs opened from another tab (middle-click, "open in new tab") now

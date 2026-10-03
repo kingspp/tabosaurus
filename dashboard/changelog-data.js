@@ -8,9 +8,16 @@
 (function (root) {
   root.TABOSAURUS_CHANGELOG = [
     {
-      version: '0.3.5',
+      version: '0.3.6',
       date: 'Oct 2026',
       tag: 'Latest',
+      items: [
+        'Fixed "Load time saved" on the Stats page never filling in — newly opened tabs now correctly start their load timer',
+      ],
+    },
+    {
+      version: '0.3.5',
+      date: 'Oct 2026',
       items: [
         "Links you open from a tab now join that tab's project automatically (Settings → \"Links follow their project\")",
         "Park a project: close just its tabs, keep them saved, and restore them later from the project menu",
