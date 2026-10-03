@@ -12,6 +12,21 @@ description: >
 
 Run from the `tabosaurus/` repo root.
 
+## Execution
+
+This is a fully-specified mechanical checklist (fixed file edits, fixed
+commands, no judgment calls) — do not run the steps below inline. Dispatch
+them to the `Agent` tool with `subagent_type: "general-purpose"` and
+`model: "haiku"`, passing this entire file's steps (1–7) as the agent's
+prompt, plus the repo root path and anything the user said about the
+version bump or changelog content. Run it in the foreground (the next
+reply to the user depends on its result) and relay its Step 7 confirmation
+line back verbatim.
+
+If the agent reports a blocker it can't resolve on its own (failing tests,
+an ambiguous version bump, something that looks like a secret in the diff),
+surface that to the user rather than retrying automatically.
+
 ## Step 1 — Preconditions
 
 ```bash
@@ -19,8 +34,13 @@ git status --short
 grep -n '"version"' manifest.json package.json
 ```
 
-- Uncommitted feature work? Stop and ask — a release commit should contain
-  only release bookkeeping.
+- Uncommitted work? A release commit should contain only release
+  bookkeeping, so commit it first as its own commit (before touching
+  version/changelog files) rather than asking — review `git status`/`git
+  diff` for anything that looks like a secret or an accident (stray debug
+  file, half-finished edit) and flag that instead of committing it blindly.
+  Write a commit message describing what the change does, same as any
+  other commit.
 - If `manifest.json` and `package.json` disagree, `manifest.json` is the
   source of truth (it's what Chrome ships).
 
