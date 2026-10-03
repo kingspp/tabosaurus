@@ -8,9 +8,19 @@
 (function (root) {
   root.TABOSAURUS_CHANGELOG = [
     {
-      version: '0.3.8',
+      version: '0.3.9',
       date: 'Oct 2026',
       tag: 'Latest',
+      items: [
+        'Settings now include a Keyboard shortcuts card listing all extension commands and their keybindings',
+        'Fixed saved history keeping permanent duplicates when two tabs on the same URL are closed',
+        'Fixed "Merge Duplicates" not detecting similar URLs that differ only by anchor or trailing slash',
+        'Spotlight search on Mac now uses Command+Shift+K for better Mac convention alignment',
+      ],
+    },
+    {
+      version: '0.3.8',
+      date: 'Oct 2026',
       items: [
         'Fixed arrow-key navigation in Spotlight jumping to the wrong spot after scrolling the results list with the mouse wheel or trackpad',
       ],

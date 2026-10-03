@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.9
+
+- New: Settings now include a "Keyboard shortcuts" card listing all
+  extension commands and their keybindings, with a link to
+  chrome://extensions/shortcuts to rebind any conflicts.
+- Fix: when two tabs opened on the same URL simultaneously (e.g. in two
+  windows), closing both could leave permanent duplicates in the saved
+  history. Now they are merged into a single kept entry.
+- Fix: "Merge Duplicates" was not detecting near-duplicate URLs that
+  differed only by hash fragment or trailing slash (e.g. two Google Docs
+  URLs with different `#heading=...` anchors). Now normalizes URLs for
+  duplicate detection.
+- Change: Spotlight search on Mac is now Command+Shift+K (was Ctrl+Shift+K)
+  for better Mac convention alignment.
+
 ## 0.3.8
 
 - Fix: the results list has a visible scrollbar, so scrolling it with the
