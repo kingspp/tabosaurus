@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.8
+
+- Fix: the results list has a visible scrollbar, so scrolling it with the
+  mouse wheel/trackpad moved the view without updating the keyboard
+  selection index. A following ArrowUp/ArrowDown then moved relative to
+  that stale index instead of what was on screen — most visible as
+  pressing ArrowUp at the top of the (scrolled) list snapping the view back
+  down to wherever selection had been left. Keyboard nav now re-anchors to
+  a visible row before applying the move.
+
 ## 0.3.7
 
 - Fix: Spotlight's row highlight was driven by both native CSS `:hover` and

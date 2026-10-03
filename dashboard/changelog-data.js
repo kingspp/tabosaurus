@@ -8,9 +8,16 @@
 (function (root) {
   root.TABOSAURUS_CHANGELOG = [
     {
-      version: '0.3.7',
+      version: '0.3.8',
       date: 'Oct 2026',
       tag: 'Latest',
+      items: [
+        'Fixed arrow-key navigation in Spotlight jumping to the wrong spot after scrolling the results list with the mouse wheel or trackpad',
+      ],
+    },
+    {
+      version: '0.3.7',
+      date: 'Oct 2026',
       items: [
         'Fixed Spotlight sometimes showing two highlighted rows (or none) when the mouse and arrow keys disagreed on the selected item',
       ],

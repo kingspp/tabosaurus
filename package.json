@@ -1,6 +1,6 @@
 {
   "name": "tabosaurus",
-  "version": "0.3.7",
+  "version": "0.3.8",
   "private": true,
   "description": "Tabosaurus — a local-only Manifest V3 tab manager. This package.json exists ONLY so Node treats the project as ES modules and provides a zero-dependency test runner. Chrome ignores it.",
   "type": "module",
