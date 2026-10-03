@@ -1251,52 +1251,10 @@ function renderLayoutsView() {
 // ─── Settings view ────────────────────────────────────────────────────────────
 
 // ─── Changelog ───────────────────────────────────────────────────────────────
+// Content lives in changelog-data.js (loaded before this file), so it can be
+// updated without touching this file.
 
-const CHANGELOG = [
-  {
-    version: '0.3.0',
-    date: 'Jun 2026',
-    tag: 'Latest',
-    items: [
-      'Merge windows — select tabs across windows and combine those windows into one',
-      'Backup & Restore — export all data as JSON and import it back (replace or merge)',
-      'Renamed internally from YATM to Tabosaurus',
-    ],
-  },
-  {
-    version: '0.2.0',
-    date: 'Jun 2026',
-    items: [
-      'Dashboard redesign — extension icon now opens the full dashboard directly',
-      'Group By tabs by None, Name, Kind, Domain, or Date',
-      'Drag and drop tabs onto projects in the sidebar',
-      'Kind tags: automatic classification (PR, Notebook, Console, Chat, Mail, Doc…)',
-      'Project management in sidebar — create, rename, recolor, and delete projects',
-      'Actual favicons shown on all tab rows (with letter-avatar fallback)',
-      'History deletion from Spotlight — × button and Ctrl+⌫ on history rows',
-      'Consistent Spotlight UI on restricted pages (no more popup with traffic lights)',
-      'Tabosaurus brand & green accent — new icon, logo, and color system',
-      'Double-click to open tab in dashboard; single click selects',
-    ],
-  },
-  {
-    version: '0.1.0',
-    date: 'Jun 2026',
-    tag: 'Initial release',
-    items: [
-      'Core tab tracking — all open tabs synced to local storage automatically',
-      'Projects — organize tabs into named, color-coded buckets',
-      'Spotlight search overlay — fuzzy search across tabs, Chrome history, and commands',
-      'Google fallback — search the web directly from Spotlight when nothing matches',
-      'Close tabs from Spotlight — × button and Ctrl+⌫ keyboard shortcut',
-      'Merge duplicate tabs — dedup by URL, keeping the most recently active copy',
-      'Bulk actions in dashboard — select, move, close, or remove multiple tabs at once',
-      'Window layouts — remember which tabs were in which window for project restore',
-      'Settings panel — theme, routing mode, restore behavior, and more',
-      'Close everything safely — snapshot all windows and close with one action',
-    ],
-  },
-];
+const CHANGELOG = globalThis.TABOSAURUS_CHANGELOG;
 
 const SETTINGS_SPEC = [
   { group: 'Restore & resume', items: [
