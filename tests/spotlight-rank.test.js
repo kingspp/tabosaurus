@@ -62,8 +62,22 @@ test('scored query: substring match across title+url+project, title-position ord
     ],
   });
   const ids = Rank.getTabResults(s, 'alpha').map(t => t.id);
+  // All saved (liveTabId null), so live-first is a no-op here:
   // m2 (title idx 0) < m1 (title idx 4) < m3 (url-only, score 1000). 'no' excluded.
   assert.deepEqual(ids, ['m2', 'm1', 'm3']);
+});
+
+test('scored query: open tabs rank before saved tabs regardless of title-match score', () => {
+  const s = makeState({
+    tabs: [
+      entry({ id: 'saved-best',  title: 'alpha lead', url: 'https://y/', liveTabId: null }), // best score, saved
+      entry({ id: 'open-worst',  title: 'zzz alpha',  url: 'https://x/', liveTabId: 5    }), // worse score, open
+      entry({ id: 'open-urlonly', title: 'no hit',    url: 'https://alpha.io/', liveTabId: 6 }), // score 1000, open
+    ],
+  });
+  const ids = Rank.getTabResults(s, 'alpha').map(t => t.id);
+  // Open tabs first (sorted by score among themselves), then saved.
+  assert.deepEqual(ids, ['open-worst', 'open-urlonly', 'saved-best']);
 });
 
 test('scored query: matches on project name via the haystack', () => {
