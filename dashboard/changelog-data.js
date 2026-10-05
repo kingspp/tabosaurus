@@ -8,9 +8,17 @@
 (function (root) {
   root.TABOSAURUS_CHANGELOG = [
     {
-      version: '0.3.9',
+      version: '0.3.10',
       date: 'Oct 2026',
       tag: 'Latest',
+      items: [
+        'Optional "Numbered tab shortcuts" in Spotlight: press 1-5 to jump to a result directly (Settings → Tabs & routing)',
+        'Fixed lazy restore incorrectly counting idle time before activation as load time',
+      ],
+    },
+    {
+      version: '0.3.9',
+      date: 'Oct 2026',
       items: [
         'Settings now include a Keyboard shortcuts card listing all extension commands and their keybindings',
         'Fixed saved history keeping permanent duplicates when two tabs on the same URL are closed',

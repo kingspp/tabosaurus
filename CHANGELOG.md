@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.10
+
+- New: Spotlight search now includes an optional "Numbered tab shortcuts"
+  setting (Settings → Tabs & routing). When enabled, results show 1-5 number
+  badges on rows, and you can press the number to jump directly to that result.
+  Works with bare 1-5 when the search box is empty, or press Tab first to opt
+  into numbering after typing a query. Skips the "Needs attention" section to
+  keep numbering stable.
+- Fix: lazy restore was counting the idle time before a user activated a
+  background tab as load time. Now only the actual navigation time is recorded.
+
 ## 0.3.9
 
 - New: Settings now include a "Keyboard shortcuts" card listing all
