@@ -35,6 +35,7 @@ const DEFAULT_SETTINGS = {
   flagNotificationTabs: true,      // surface tabs with unread badges / playing audio in spotlight
   inheritOpenerProject: true,      // a tab opened from another tab joins the opener's project
   spotlightProjectBoost: true,     // spotlight ranks the current tab's project first
+  numberedTabShortcuts: false,     // show 1-5 badges in spotlight and jump to a result by pressing its number
 };
 
 // ─── State ────────────────────────────────────────────────────────────────────
@@ -634,6 +635,15 @@ chrome.tabs.onCreated.addListener(tab => {
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   if (!state) return;
   const entry = findEntryByLiveId(tabId);
+  // Start a load timer for any navigation we aren't already timing — most tabs
+  // start on chrome://newtab and only get a real URL here, never in onCreated.
+  // A restore timer parked by a lazy discard (startAt null) starts now, so the
+  // idle time before the user activates the tab isn't counted as load time.
+  if (changeInfo.status === 'loading' && !isExtensionUrl(tab.url)) {
+    const pending = pendingLoads.get(tabId);
+    if (!pending) pendingLoads.set(tabId, { entryId: entry?.id ?? null, startAt: Date.now(), isRestore: false });
+    else if (pending.startAt === null) pending.startAt = Date.now();
+  }
   if (!entry) {
     // Tab we don't know (opened before extension installed, or navigated to new page)
     if (changeInfo.status === 'complete' && !isExtensionUrl(tab.url)) {
@@ -643,8 +653,8 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
       });
       // Record initial load for tabs we discover mid-load (no onCreated start time)
       const pending = pendingLoads.get(tabId);
-      if (pending) {
-        const e = state.tabs[pending.entryId];
+      if (pending && pending.startAt !== null) {
+        const e = state.tabs[entryId];
         if (e && e.firstLoadMs === null) e.firstLoadMs = Date.now() - pending.startAt;
         pendingLoads.delete(tabId);
       }
@@ -655,9 +665,9 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   // Record load completion timing
   if (changeInfo.status === 'complete') {
     const pending = pendingLoads.get(tabId);
-    if (pending) {
+    if (pending && pending.startAt !== null) {
       const ms = Date.now() - pending.startAt;
-      const e = state.tabs[pending.entryId];
+      const e = state.tabs[pending.entryId] ?? entry;
       if (e) {
         if (pending.isRestore) {
           const prev  = e.restoreLoadMs ?? ms;
@@ -1239,7 +1249,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             // restore.
             if (state.settings.lazyRestore) {
               for (const ct of newWin.tabs?.slice(1) ?? []) {
-                try { await chrome.tabs.discard(ct.id); } catch {}
+                try {
+                  await chrome.tabs.discard(ct.id);
+                  const p = pendingLoads.get(ct.id);
+                  if (p) p.startAt = null;   // re-armed on the 'loading' after activation
+                } catch {}
               }
             }
           }

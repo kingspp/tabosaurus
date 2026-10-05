@@ -90,6 +90,32 @@ test('restoreProject records restore timing on lazy restore', async () => {
   assert.ok(s.tabs.t1.restoreLoadMs != null, 'restoreLoadMs recorded');
 });
 
+test('a lazily-restored (discarded) tab times its load from activation, not from the restore click', async () => {
+  const fix = state({
+    projects: [{ id: 'p1', name: 'Work' }],
+    tabs: [
+      entry({ id: 't1', projectId: 'p1', url: 'https://a', liveTabId: null, firstLoadMs: 900 }),
+      entry({ id: 't2', projectId: 'p1', url: 'https://b', liveTabId: null, firstLoadMs: 900 }),
+    ],
+    windowLayouts: { p1: { windows: [{ tabIds: ['t1', 't2'], bounds: null }] } },
+  });
+  const mock = await boot({ fixture: fix });
+  const realNow = Date.now;
+  const t0 = realNow();
+  Date.now = () => t0;
+  try {
+    await send(mock, { type: 'restoreProject', projectId: 'p1' });
+    const id = (await getState(mock)).tabs.t2.liveTabId;
+    Date.now = () => t0 + 60 * 60 * 1000;          // user clicks the tab an hour later
+    await fire(mock, 'onUpdated', id, { status: 'loading' }, { id, windowId: 1, url: 'https://b', title: 'B' });
+    Date.now = () => t0 + 60 * 60 * 1000 + 300;
+    await fire(mock, 'onUpdated', id, { status: 'complete' }, { id, windowId: 1, url: 'https://b', title: 'B' });
+  } finally { Date.now = realNow; }
+  const s = await getState(mock);
+  assert.equal(s.tabs.t2.restoreCount, 1);
+  assert.equal(s.tabs.t2.restoreLoadMs, 300, 'idle time before activation is not counted as load time');
+});
+
 test('restoreProject discards background tabs when rebuilding a window layout (lazyRestore default on)', async () => {
   const fix = state({
     projects: [{ id: 'p1', name: 'Work' }],
@@ -135,6 +161,8 @@ test('restoreProject records restore timing for all tabs in window layout', asyn
   assert.notEqual(id2, null);
 
   await fire(mock, 'onUpdated', id1, { status: 'complete' }, { id: id1, windowId: 1, url: 'https://a', title: 'A' });
+  // t2 was discarded (lazyRestore) — Chrome reloads it on activation: loading → complete.
+  await fire(mock, 'onUpdated', id2, { status: 'loading' }, { id: id2, windowId: 1, url: 'https://b', title: 'B' });
   await fire(mock, 'onUpdated', id2, { status: 'complete' }, { id: id2, windowId: 1, url: 'https://b', title: 'B' });
 
   const s = await getState(mock);

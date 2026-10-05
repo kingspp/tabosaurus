@@ -1319,6 +1319,7 @@ const SETTINGS_SPEC = [
     { key: 'flagNotificationTabs', label: 'Flag tabs needing attention',  desc: 'Pin tabs with an unread badge in their title or playing audio to the top of spotlight.', kind: 'toggle' },
     { key: 'inheritOpenerProject', label: 'Links follow their project',   desc: 'A tab opened from another tab joins that tab\'s project instead of the active one.', kind: 'toggle' },
     { key: 'spotlightProjectBoost', label: 'Prioritize current project',  desc: 'Spotlight ranks tabs from the project you are in above other matches.', kind: 'toggle' },
+    { key: 'numberedTabShortcuts', label: 'Numbered tab shortcuts',       desc: 'Show 1-5 badges on spotlight results. Press a number to jump straight to that result (press Tab first if you\'ve typed a search).', kind: 'toggle' },
   ]},
   { group: 'Appearance', items: [
     { key: 'pageIndicator',        label: 'On-page project indicator',    desc: 'Show a small pill in the corner of every page marking the active project. Reload open tabs to apply.', kind: 'toggle' },

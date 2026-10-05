@@ -10,6 +10,7 @@ let selIdx          = 0;
 let historyDebounce = null;
 let mouseHasMoved   = false;
 let pickerMode      = false;  // true while the "Switch project" picker is open
+let listFocusMode   = false;  // Tab was pressed — number shortcuts work even with a typed query
 
 const COMMANDS = [
   { glyph: '⇄',  label: 'Switch project',           kbd: '⌥⇧.',  action: 'switchProject'  },
@@ -44,6 +45,7 @@ async function init() {
   const input = document.getElementById('query');
   input.focus();
   input.addEventListener('input', () => {
+    listFocusMode = false; // typing again means number shortcuts need Tab again
     query  = input.value;
     selIdx = 0;
     updateResults();
@@ -76,10 +78,40 @@ function navRows() {
   return [...document.querySelectorAll('.nav-row')];
 }
 
+// Number shortcuts skip the "Needs attention" section and are only live
+// (bare 1-5, no modifier) when the search box is empty, or once the user
+// has pressed Tab to opt into list-focus mode despite a typed query.
+function numberEligibleRows() {
+  return navRows().filter(row => !row.closest('#notif-section'));
+}
+
+function numbersActive() {
+  return !!tabosaurusState?.settings?.numberedTabShortcuts && (!query.trim() || listFocusMode);
+}
+
+function renderNumberBadges() {
+  const eligible = numberEligibleRows();
+  const active   = numbersActive();
+  eligible.forEach((row, i) => {
+    let badge = row.querySelector('.nav-num');
+    if (active && i < 5) {
+      if (!badge) {
+        badge = document.createElement('span');
+        badge.className = 'nav-num';
+        row.prepend(badge);
+      }
+      badge.textContent = i + 1;
+    } else if (badge) {
+      badge.remove();
+    }
+  });
+}
+
 function highlightSel() {
   const rows = navRows();
   selIdx = Math.min(selIdx, Math.max(0, rows.length - 1));
   rows.forEach((r, i) => r.classList.toggle('selected', i === selIdx));
+  renderNumberBadges();
 }
 
 function scrollSelIntoView() {
@@ -527,14 +559,17 @@ function handleKey(e) {
     highlightSel(); scrollSelIntoView();
   } else if (e.key === 'Enter') {
     e.preventDefault();
-    const row = rows[selIdx];
-    if (!row) return;
-    const type = row.dataset.type;
-    if      (type === 'tab')      jumpToTab(row.dataset.id);
-    else if (type === 'bookmark') { chrome.tabs.create({ url: row.dataset.url }); window.close(); }
-    else if (type === 'history')  { chrome.tabs.create({ url: row.dataset.url }); window.close(); }
-    else if (type === 'search')   { chrome.tabs.create({ url: `https://www.google.com/search?q=${encodeURIComponent(row.dataset.query)}` }); window.close(); }
-    else if (type === 'command')  runCommand(row.dataset.action);
+    activateRow(rows[selIdx]);
+  } else if (e.key === 'Tab') {
+    // Not a modifier combo — just opts into number shortcuts despite a
+    // typed query, since a bare digit can't otherwise be told apart from
+    // a character the user wants typed into the search box.
+    e.preventDefault();
+    listFocusMode = true;
+    renderNumberBadges();
+  } else if (/^[1-5]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey && numbersActive()) {
+    e.preventDefault();
+    activateRow(numberEligibleRows()[Number(e.key) - 1]);
   } else if (e.ctrlKey && (e.key === 'Backspace' || e.key === 'Delete')) {
     const row = rows[selIdx];
     if (row?.dataset.type === 'tab') {
@@ -543,6 +578,16 @@ function handleKey(e) {
       e.preventDefault(); deleteHistoryEntry(row.dataset.url);
     }
   }
+}
+
+function activateRow(row) {
+  if (!row) return;
+  const type = row.dataset.type;
+  if      (type === 'tab')      jumpToTab(row.dataset.id);
+  else if (type === 'bookmark') { chrome.tabs.create({ url: row.dataset.url }); window.close(); }
+  else if (type === 'history')  { chrome.tabs.create({ url: row.dataset.url }); window.close(); }
+  else if (type === 'search')   { chrome.tabs.create({ url: `https://www.google.com/search?q=${encodeURIComponent(row.dataset.query)}` }); window.close(); }
+  else if (type === 'command')  runCommand(row.dataset.action);
 }
 
 // ─── Actions ──────────────────────────────────────────────────────────────────

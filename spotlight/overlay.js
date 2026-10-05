@@ -16,6 +16,7 @@
   let storageListener = null;
   let mouseHasMoved   = false;
   let subMode         = null;  // { onConfirm: fn } — inline input mode (e.g. new project)
+  let listFocusMode   = false; // Tab was pressed — number shortcuts work even with a typed query
 
   // Safe sendMsg — closes the overlay gracefully if the
   // extension was reloaded and the content script context is now invalid.
@@ -168,9 +169,18 @@
 
     /* shared nav-row base */
     .nav-row {
+      position: relative;
       display: flex; align-items: center; gap: 12px;
       padding: 9px 11px; border-radius: 10px; cursor: pointer;
       transition: background 0.08s;
+    }
+    .nav-num {
+      position: absolute; top: 2px; left: 2px;
+      width: 15px; height: 15px; border-radius: 4px;
+      display: flex; align-items: center; justify-content: center;
+      background: var(--kbd-bg); border: 1px solid var(--kbd-bdr);
+      color: var(--text-muted); font: 600 10px var(--mono);
+      pointer-events: none; z-index: 1;
     }
     /* Highlight is driven only by .selected (mouse and keyboard both route
        through selIdx + highlightSel()) so there's a single source of truth
@@ -490,10 +500,40 @@
   // ── Navigation helpers ────────────────────────────────────────────────────────
   function navRows() { return [...root.querySelectorAll('.nav-row')]; }
 
+  // Number shortcuts skip the "Needs attention" section and are only live
+  // (bare 1-5, no modifier) when the search box is empty, or once the user
+  // has pressed Tab to opt into list-focus mode despite a typed query.
+  function numberEligibleRows() {
+    return navRows().filter(row => !row.closest('#notif-section'));
+  }
+
+  function numbersActive() {
+    return !!tabosaurusState?.settings?.numberedTabShortcuts && (!query.trim() || listFocusMode);
+  }
+
+  function renderNumberBadges() {
+    const eligible = numberEligibleRows();
+    const active   = numbersActive();
+    eligible.forEach((row, i) => {
+      let badge = row.querySelector('.nav-num');
+      if (active && i < 5) {
+        if (!badge) {
+          badge = document.createElement('span');
+          badge.className = 'nav-num';
+          row.prepend(badge);
+        }
+        badge.textContent = i + 1;
+      } else if (badge) {
+        badge.remove();
+      }
+    });
+  }
+
   function highlightSel() {
     const rows = navRows();
     selIdx = Math.min(selIdx, Math.max(0, rows.length - 1));
     rows.forEach((r, i) => r.classList.toggle('selected', i === selIdx));
+    renderNumberBadges();
   }
 
   function scrollSelIntoView() {
@@ -946,14 +986,17 @@
       highlightSel(); scrollSelIntoView();
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      const row = rows[selIdx];
-      if (!row) return;
-      const type = row.dataset.type;
-      if (type === 'tab')       jumpToTab(row.dataset.id);
-      else if (type === 'bookmark') { openUrl(row.dataset.url); close(); }
-      else if (type === 'history')  { openUrl(row.dataset.url); close(); }
-      else if (type === 'search')   { openUrl(`https://www.google.com/search?q=${encodeURIComponent(row.dataset.query)}`); close(); }
-      else if (type === 'command')  runCommand(row.dataset.action);
+      activateRow(rows[selIdx]);
+    } else if (e.key === 'Tab') {
+      // Not a modifier combo — just opts into number shortcuts despite a
+      // typed query, since a bare digit can't otherwise be told apart from
+      // a character the user wants typed into the search box.
+      e.preventDefault();
+      listFocusMode = true;
+      renderNumberBadges();
+    } else if (/^[1-5]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey && numbersActive()) {
+      e.preventDefault();
+      activateRow(numberEligibleRows()[Number(e.key) - 1]);
     } else if (e.ctrlKey && (e.key === 'Backspace' || e.key === 'Delete')) {
       const row = rows[selIdx];
       if (row?.dataset.type === 'tab') {
@@ -962,6 +1005,16 @@
         e.preventDefault(); deleteHistoryEntry(row.dataset.url);
       }
     }
+  }
+
+  function activateRow(row) {
+    if (!row) return;
+    const type = row.dataset.type;
+    if (type === 'tab')           jumpToTab(row.dataset.id);
+    else if (type === 'bookmark') { openUrl(row.dataset.url); close(); }
+    else if (type === 'history')  { openUrl(row.dataset.url); close(); }
+    else if (type === 'search')   { openUrl(`https://www.google.com/search?q=${encodeURIComponent(row.dataset.query)}`); close(); }
+    else if (type === 'command')  runCommand(row.dataset.action);
   }
 
   // ── Actions ───────────────────────────────────────────────────────────────────
@@ -1051,6 +1104,7 @@
     input.focus();
 
     input.addEventListener('input', () => {
+      listFocusMode = false; // typing again means number shortcuts need Tab again
       if (subMode?.kind === 'projectPicker') { query = input.value; selIdx = 0; renderProjectPicker(); return; }
       if (subMode) return; // freeform sub-mode owns the input; don't trigger search
       query = input.value; selIdx = 0; updateResults();

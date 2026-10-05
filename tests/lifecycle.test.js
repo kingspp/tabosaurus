@@ -42,6 +42,27 @@ test('organic tab open records firstLoadMs (real Chrome fires onCreated with a b
   assert.ok(e[0].firstLoadMs !== null, 'firstLoadMs recorded for an organically opened tab');
 });
 
+test('a URL typed into the New Tab page records firstLoadMs', async () => {
+  const mock = await boot();
+  // Most tabs start on chrome://newtab (ignored), then navigate — there's no
+  // onCreated for a real URL, so the timer has to start on status 'loading'.
+  await fire(mock, 'onCreated', { id: 1, windowId: 1, url: '', pendingUrl: 'chrome://newtab/', title: '' });
+  await fire(mock, 'onUpdated', 1, { status: 'loading', url: 'https://a.com/x' }, { id: 1, windowId: 1, url: 'https://a.com/x', title: '' });
+  await fire(mock, 'onUpdated', 1, { status: 'complete' }, { id: 1, windowId: 1, url: 'https://a.com/x', title: 'A' });
+  const e = Object.values((await getState(mock)).tabs);
+  assert.equal(e.length, 1);
+  assert.ok(e[0].firstLoadMs !== null, 'firstLoadMs recorded for a typed-in URL');
+});
+
+test('a tracked tab with no first-load timing gets one on its next load', async () => {
+  const mock = await boot();
+  await fire(mock, 'onUpdated', 1, { status: 'complete' }, { id: 1, windowId: 1, url: 'https://a.com/x', title: 'A' });
+  assert.equal(Object.values((await getState(mock)).tabs)[0].firstLoadMs, null, 'discovered mid-load: no timing yet');
+  await fire(mock, 'onUpdated', 1, { status: 'loading' }, { id: 1, windowId: 1, url: 'https://a.com/x', title: 'A' });
+  await fire(mock, 'onUpdated', 1, { status: 'complete' }, { id: 1, windowId: 1, url: 'https://a.com/x', title: 'A' });
+  assert.ok(Object.values((await getState(mock)).tabs)[0].firstLoadMs !== null);
+});
+
 test('a one-off tab is discarded on close (frequency below threshold)', async () => {
   const mock = await boot();
   await fire(mock, 'onCreated', { id: 1, windowId: 1, url: 'https://a.com/x', title: 'A' });
