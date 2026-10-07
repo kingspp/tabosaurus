@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.11
+
+- Fix: Current tab is now excluded from Spotlight's empty-query recent tabs
+  list, preventing redundant context switching. It remains searchable when
+  querying.
+
 ## 0.3.10
 
 - New: Spotlight search now includes an optional "Numbered tab shortcuts"

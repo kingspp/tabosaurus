@@ -8,9 +8,16 @@
 (function (root) {
   root.TABOSAURUS_CHANGELOG = [
     {
-      version: '0.3.10',
+      version: '0.3.11',
       date: 'Oct 2026',
       tag: 'Latest',
+      items: [
+        'Spotlight: current tab no longer appears in the empty-query recent tabs list, preventing redundant context switching (remains searchable when querying)',
+      ],
+    },
+    {
+      version: '0.3.10',
+      date: 'Oct 2026',
       items: [
         'Optional "Numbered tab shortcuts" in Spotlight: press 1-5 to jump to a result directly (Settings → Tabs & routing)',
         'Fixed lazy restore incorrectly counting idle time before activation as load time',
