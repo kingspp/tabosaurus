@@ -10,6 +10,7 @@
   // ── State ─────────────────────────────────────────────────────────────────────
   let tabosaurusState       = null;
   let currentProjectId      = null;
+  let currentTabEntryId = null;
   let query           = '';
   let selIdx          = 0;
   let historyDebounce = null;
@@ -617,7 +618,7 @@
 
   function getTabResults() {
     if (typeof TabosaurusRank === 'undefined') return [];
-    return TabosaurusRank.getTabResults(tabosaurusState, query, currentProjectId);
+    return TabosaurusRank.getTabResults(tabosaurusState, query, currentProjectId, currentTabEntryId);
   }
 
   // ── Notification tabs (Needs attention) ────────────────────────────────────────
@@ -1033,6 +1034,7 @@
       const resp = await sendMsg({ type: 'getState' });
       tabosaurusState = resp.state;
       currentProjectId = resp.currentProjectId ?? null;
+      currentTabEntryId = resp.currentTabEntryId ?? null;
     } catch {}
     updateResults();
   }
@@ -1091,6 +1093,7 @@
       const resp = await sendMsg({ type: 'getState' });
       tabosaurusState = resp.state;
       currentProjectId = resp.currentProjectId ?? null;
+      currentTabEntryId = resp.currentTabEntryId ?? null;
     } catch (e) {
       // If the extension was reloaded while this overlay was open, bail out
       // immediately — the isolated world (and TabosaurusRank) may be gone.

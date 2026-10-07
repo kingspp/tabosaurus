@@ -208,3 +208,12 @@ test('no boost when the current project is Inbox (scratch, not a working context
   const ids = Rank.getTabResults(s, '', 'inbox').map(t => t.id);
   assert.deepEqual(ids, ['work-recent', 'inbox-older']);
 });
+
+test('empty query excludes the current tab; a search still finds it', () => {
+  const s = makeState({ tabs: [
+    entry({ id: 'cur', title: 'Current', liveTabId: 1, lastActiveAt: 9 }),
+    entry({ id: 'other', title: 'Other', liveTabId: 2, lastActiveAt: 1 }),
+  ] });
+  assert.deepEqual(Rank.getTabResults(s, '', null, 'cur').map(t => t.id), ['other']);
+  assert.deepEqual(Rank.getTabResults(s, 'current', null, 'cur').map(t => t.id), ['cur']);
+});

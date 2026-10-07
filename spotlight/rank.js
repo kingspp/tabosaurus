@@ -47,7 +47,7 @@
   // current project first", so project membership should win before
   // liveness; reversing that would bury the current-project tabs the user
   // asked to see first.
-  function getTabResults(state, rawQuery, currentProjectId) {
+  function getTabResults(state, rawQuery, currentProjectId, currentTabEntryId) {
     if (!state || !state.tabs) return [];
     const tabs = Object.values(state.tabs);
     const q = String(rawQuery || '').trim().toLowerCase();
@@ -59,8 +59,10 @@
     const projTier = tab => (boostOn && tab.projectId === currentProjectId) ? 1 : 0;
 
     if (!q) {
+      // Empty query = "recent tabs": the tab you're already on is no use there.
+      const candidates = nonPinned.filter(t => t.id !== currentTabEntryId);
       const limit = (state.settings && state.settings.spotlightResultLimit) ?? 10;
-      return nonPinned.sort((a, b) => {
+      return candidates.sort((a, b) => {
         const pDiff = projTier(b) - projTier(a);
         return pDiff !== 0 ? pDiff : byLiveThenRecent(a, b);
       }).slice(0, limit);

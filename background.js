@@ -842,9 +842,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         await refreshAllLiveNotifications();
         // currentProjectId: the project of the tab asking (spotlight overlay's
         // host page), else the active project. Spotlight ranks it first.
+        const hostEntry = findEntryByLiveId(sender.tab?.id);
         sendResponse({
           ok: true, state,
-          currentProjectId: findEntryByLiveId(sender.tab?.id)?.projectId ?? state.viewedProjectId,
+          currentTabEntryId: hostEntry?.id ?? null,
+          currentProjectId: hostEntry?.projectId ?? state.viewedProjectId,
         });
         break;
 
