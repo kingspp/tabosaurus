@@ -8,9 +8,24 @@
 (function (root) {
   root.TABOSAURUS_CHANGELOG = [
     {
+      version: '0.3.13',
+      date: 'Dec 2026',
+      tag: 'Latest',
+      items: [
+        '"Close on merge" patterns now also close blank New Tab pages (add ^chrome://newtab) and other chrome:// pages, except the tab you\'re looking at',
+      ],
+    },
+    {
+      version: '0.3.12',
+      date: 'Dec 2026',
+      items: [
+        'Fixed Chrome slowing down with many tabs open: the on-page project indicator no longer makes every tab do work each time Tabosaurus saves',
+        'New "Close on merge (URL patterns)" setting: Merge duplicates also closes tabs whose URL matches any of your patterns',
+      ],
+    },
+    {
       version: '0.3.11',
       date: 'Oct 2026',
-      tag: 'Latest',
       items: [
         'Spotlight: current tab no longer appears in the empty-query recent tabs list, preventing redundant context switching (remains searchable when querying)',
       ],

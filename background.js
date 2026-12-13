@@ -36,7 +36,26 @@ const DEFAULT_SETTINGS = {
   inheritOpenerProject: true,      // a tab opened from another tab joins the opener's project
   spotlightProjectBoost: true,     // spotlight ranks the current tab's project first
   numberedTabShortcuts: false,     // show 1-5 badges in spotlight and jump to a result by pressing its number
+  mergeCloseUrls:       [],        // regex strings; tabs whose URL matches are closed by "Merge duplicates"
 };
+
+// Returns a predicate for URLs matching any mergeCloseUrls pattern (invalid patterns ignored).
+function mergeCloseMatcher() {
+  const res = [];
+  for (const p of state.settings.mergeCloseUrls || []) { try { res.push(new RegExp(p)); } catch {} }
+  return url => res.some(r => r.test(url));
+}
+
+// Open tabs we don't track (chrome://newtab etc.) that match a mergeCloseUrls pattern.
+// Skips only the tab the user is looking at (active tab of the focused window).
+async function untrackedMergeCloseTabs(matches) {
+  const tracked = new Set(Object.values(state.tabs).map(e => e.liveTabId));
+  const [current] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  return (await chrome.tabs.query({})).filter(t => {
+    const url = t.url || t.pendingUrl;
+    return url && t.id !== current?.id && !tracked.has(t.id) && matches(url);
+  });
+}
 
 // ─── State ────────────────────────────────────────────────────────────────────
 
@@ -253,6 +272,7 @@ function projectAbbrev(name) {
 // Stamp the active project onto the toolbar icon so it's visible on every page.
 // Inbox (the neutral default) shows no badge to keep the icon clean.
 async function updateActionBadge() {
+  syncPageIndicator();
   try {
     const pid  = state?.viewedProjectId || 'inbox';
     const proj = state?.projects?.[pid];
@@ -266,6 +286,24 @@ async function updateActionBadge() {
     try { await chrome.action.setBadgeTextColor({ color: '#ffffff' }); } catch {}
     await chrome.action.setTitle({ title: `Tabosaurus — working in ${proj.name}` });
   } catch {}
+}
+
+// page-indicator.js runs in EVERY tab. It used to listen to the full state in
+// chrome.storage.local, so each save (any title/favicon/load change, ~every
+// 400ms while browsing) cloned the whole state into every renderer — with
+// hundreds of tabs that pinned CPU/RAM and kept background tabs awake. It now
+// reads only this tiny payload from the session area, written when it changes.
+try { chrome.storage.session.setAccessLevel({ accessLevel: 'TRUSTED_AND_UNTRUSTED_CONTEXTS' }); } catch {}
+let lastIndicator = null;
+function syncPageIndicator() {
+  const pid  = state?.viewedProjectId || 'inbox';
+  const proj = state?.projects?.[pid];
+  const ind  = { enabled: state?.settings?.pageIndicator !== false, projectId: pid,
+                 name: proj?.name ?? null, color: proj?.color ?? null };
+  const json = JSON.stringify(ind);
+  if (json === lastIndicator) return;
+  lastIndicator = json;
+  chrome.storage.session.set({ tabosaurusIndicator: ind }).catch(() => { lastIndicator = null; });
 }
 
 // ─── Project switching (active project = where new tabs route) ────────────────
@@ -864,12 +902,16 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
       case 'getDuplicateCount': {
         const groups = {};
+        const matches = mergeCloseMatcher();
+        let closeMatched = 0;
         for (const entry of Object.values(state.tabs)) {
           if (!entry.url) continue;
+          if (matches(entry.url)) { closeMatched++; continue; }
           const k = normUrl(entry.url);
           (groups[k] = groups[k] || []).push(entry);
         }
-        let dupUrls = 0, extraTabs = 0;
+        closeMatched += (await untrackedMergeCloseTabs(matches)).length;
+        let dupUrls = 0, extraTabs = closeMatched;
         for (const entries of Object.values(groups)) {
           if (entries.length <= 1) continue;
           const live  = entries.filter(e => e.liveTabId !== null);
@@ -886,13 +928,19 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       case 'mergeDuplicates': {
         // Group entries by normalized URL (hash/trailing-slash variants are the same page)
         const groups = {};
+        const matches = mergeCloseMatcher();
+        const liveToClose = [];
+        const toDelete    = [];
         for (const entry of Object.values(state.tabs)) {
           if (!entry.url) continue;
+          if (matches(entry.url)) {   // user-listed URLs: close/remove outright, no dedupe
+            if (entry.liveTabId !== null) liveToClose.push(entry.liveTabId);
+            toDelete.push(entry.id);
+            continue;
+          }
           const k = normUrl(entry.url);
           (groups[k] = groups[k] || []).push(entry);
         }
-        const liveToClose = [];
-        const toDelete    = [];
         for (const entries of Object.values(groups)) {
           if (entries.length <= 1) continue;
           // Separate live (open in browser) vs saved
@@ -918,6 +966,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             for (let i = 1; i < saved.length; i++) toDelete.push(saved[i].id);
           }
         }
+        const untracked = (await untrackedMergeCloseTabs(matches)).map(t => t.id);
+        liveToClose.push(...untracked);
         if (liveToClose.length) try { await chrome.tabs.remove(liveToClose); } catch {}
         for (const id of toDelete) delete state.tabs[id];
         if (toDelete.length) {
@@ -928,7 +978,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           if (state.stats.mergeEvents.length > 365) state.stats.mergeEvents = state.stats.mergeEvents.slice(-365);
           await commitSave();
         }
-        sendResponse({ ok: true, merged: toDelete.length });
+        sendResponse({ ok: true, merged: toDelete.length + untracked.length });
         break;
       }
 
@@ -1380,6 +1430,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         if ('spotlightResultLimit' in incoming) {
           const n = Math.round(Number(incoming.spotlightResultLimit));
           incoming.spotlightResultLimit = Number.isFinite(n) ? Math.min(50, Math.max(1, n)) : DEFAULT_SETTINGS.spotlightResultLimit;
+        }
+        if ('mergeCloseUrls' in incoming) {
+          const list = Array.isArray(incoming.mergeCloseUrls) ? incoming.mergeCloseUrls : [];
+          incoming.mergeCloseUrls = list.map(x => String(x).trim()).filter(x => {
+            if (!x) return false;
+            try { new RegExp(x); return true; } catch { return false; }
+          });
         }
         state.settings = { ...state.settings, ...incoming };
         await commitSave();

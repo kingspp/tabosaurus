@@ -40,10 +40,14 @@ export function installChrome({ liveTabs = [] } = {}) {
     tabsOnAttached:   [],
     tabsOnActivated:  [],
     storageChanged:   [],
+    sessionChanged:   [],
   };
 
   // chrome.storage.local backing store.
   const store = {};
+  // chrome.storage.session backing store (+ write log for assertions).
+  const session = {};
+  const sessionSets = [];
 
   // Recorded side effects so tests can assert "did it close the right tab?".
   const calls = {
@@ -97,6 +101,15 @@ export function installChrome({ liveTabs = [] } = {}) {
         async remove(keys) {
           for (const k of [].concat(keys)) delete store[k];
         },
+      },
+      session: {
+        async get(key) { return key in session ? { [key]: session[key] } : {}; },
+        async set(obj) {
+          sessionSets.push(JSON.parse(JSON.stringify(obj)));
+          for (const [k, v] of Object.entries(obj)) session[k] = JSON.parse(JSON.stringify(v));
+        },
+        setAccessLevel() { return Promise.resolve(); },
+        onChanged: { addListener: addListener(listeners.sessionChanged) },
       },
       onChanged: { addListener: addListener(listeners.storageChanged) },
     },
@@ -224,6 +237,8 @@ export function installChrome({ liveTabs = [] } = {}) {
     chrome,
     listeners,
     store,
+    session,
+    sessionSets,
     calls,
     openTabs,
     // Helpers for tests:

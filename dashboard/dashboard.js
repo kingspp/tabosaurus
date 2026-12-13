@@ -1320,6 +1320,7 @@ const SETTINGS_SPEC = [
     { key: 'inheritOpenerProject', label: 'Links follow their project',   desc: 'A tab opened from another tab joins that tab\'s project instead of the active one.', kind: 'toggle' },
     { key: 'spotlightProjectBoost', label: 'Prioritize current project',  desc: 'Spotlight ranks tabs from the project you are in above other matches.', kind: 'toggle' },
     { key: 'numberedTabShortcuts', label: 'Numbered tab shortcuts',       desc: 'Show 1-5 badges on spotlight results. Press a number to jump straight to that result (press Tab first if you\'ve typed a search).', kind: 'toggle' },
+    { key: 'mergeCloseUrls',       label: 'Close on merge (URL patterns)', desc: 'One regex per line. "Merge duplicates" also closes every tab whose URL matches any pattern. Invalid patterns are dropped.', kind: 'textarea' },
   ]},
   { group: 'Appearance', items: [
     { key: 'pageIndicator',        label: 'On-page project indicator',    desc: 'Show a small pill in the corner of every page marking the active project. Reload open tabs to apply.', kind: 'toggle' },
@@ -1487,6 +1488,15 @@ function buildSettingRow(item) {
       await chrome.runtime.sendMessage({ type: 'updateSettings', settings: { [item.key]: !on } });
     });
     row.appendChild(toggle);
+  } else if (item.kind === 'textarea') {
+    const ta = document.createElement('textarea');
+    ta.rows = 3; ta.spellcheck = false; ta.placeholder = '^https://example\\.com/ads';
+    ta.style.cssText = 'width:220px;font-family:var(--mono);font-size:11px;';
+    ta.value = (Array.isArray(val) ? val : []).join('\n');
+    ta.addEventListener('change', async () => {
+      await chrome.runtime.sendMessage({ type: 'updateSettings', settings: { [item.key]: ta.value.split('\n') } });
+    });
+    row.appendChild(ta);
   } else if (item.kind === 'seg') {
     const seg = document.createElement('div');
     seg.className = 'seg-ctrl';

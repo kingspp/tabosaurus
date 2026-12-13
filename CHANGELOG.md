@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.13
+
+- New: "Close on merge (URL patterns)" now also matches tabs Tabosaurus
+  doesn't track, such as blank New Tab pages (`^chrome://newtab`) and other
+  `chrome://` pages. The tab you're looking at (active tab of the focused
+  window) is never closed.
+
+## 0.3.12
+
+- New: "Close on merge (URL patterns)" setting. One regex per line; "Merge
+  duplicates" also closes live tabs and drops saved entries whose URL matches
+  any pattern. Invalid patterns are ignored.
+- Fix: Chrome slowed down with many tabs open. The on-page project pill
+  (`page-indicator.js`, injected into every tab) listened to the full state in
+  `chrome.storage.local`, so every background save (~every 400ms while
+  browsing) pushed the entire state into every tab. It now reads a tiny
+  payload from `chrome.storage.session`, written only when the active
+  project, its name/color, or the pill setting changes.
+
 ## 0.3.11
 
 - Fix: Current tab is now excluded from Spotlight's empty-query recent tabs

@@ -2,7 +2,7 @@
 // A small corner pill, injected into every top-level page, that shows which
 // project you're currently working in. Collapses to a colored dot; expands to
 // the full name on hover and briefly whenever the active project changes.
-// All-local, reads state straight from chrome.storage.local.
+// All-local, reads a small payload from chrome.storage.session (see background.js syncPageIndicator).
 (function () {
   'use strict';
 
@@ -89,41 +89,36 @@
     collapseTimer = setTimeout(() => pill.classList.remove('show'), 1600);
   }
 
-  // ── Render from state ──────────────────────────────────────────────────────
-  function apply(stateObj) {
-    const enabled = stateObj?.settings?.pageIndicator !== false; // default on
-    if (!enabled) { if (host) host.style.display = 'none'; return; }
-
-    const pid  = stateObj?.viewedProjectId || 'inbox';
-    const proj = stateObj?.projects?.[pid];
-    if (!proj) { if (host) host.style.display = 'none'; return; }
+  // ── Render from the tiny indicator payload (chrome.storage.session) ──────
+  // Deliberately NOT the full state in storage.local: this script runs in every
+  // tab, and listening there woke every renderer on every background save.
+  function apply(ind) {
+    if (!ind?.enabled || !ind.name) { if (host) host.style.display = 'none'; return; }
 
     build();
     host.style.display = '';
-    dot.style.background = proj.color || '#8b8d98';
-    label.textContent = proj.name;
-    pill.title = `Tabosaurus — working in ${proj.name} (click to switch)`;
+    dot.style.background = ind.color || '#8b8d98';
+    label.textContent = ind.name;
+    pill.title = `Tabosaurus — working in ${ind.name} (click to switch)`;
 
     // Briefly expand when the active project changes.
-    if (lastProjectId !== null && lastProjectId !== pid) flash();
-    lastProjectId = pid;
+    if (lastProjectId !== null && lastProjectId !== ind.projectId) flash();
+    lastProjectId = ind.projectId;
   }
 
   function load() {
     try {
-      chrome.storage.local.get('tabosaurusState', (res) => {
+      chrome.storage.session.get('tabosaurusIndicator', (res) => {
         if (chrome.runtime?.lastError) return;
-        apply(res?.tabosaurusState);
+        apply(res?.tabosaurusIndicator);
       });
     } catch {}
   }
 
-  // Live updates when the background saves new state.
+  // Live updates — session area only, so full-state saves don't reach here.
   try {
-    chrome.storage.onChanged.addListener((changes, area) => {
-      if (area === 'local' && changes.tabosaurusState) {
-        apply(changes.tabosaurusState.newValue);
-      }
+    chrome.storage.session.onChanged.addListener((changes) => {
+      if (changes.tabosaurusIndicator) apply(changes.tabosaurusIndicator.newValue);
     });
   } catch {}
 

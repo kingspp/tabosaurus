@@ -98,3 +98,45 @@ test('syncLiveTabs (e.g. on extension reload) absorbs a saved duplicate into the
   assert.equal(s.tabs.live.liveTabId, 9000);
   assert.deepEqual(mock.calls.tabsRemove, [], 'the open tab itself is never touched');
 });
+
+test('mergeCloseUrls patterns are closed on merge (live closed, saved dropped, bad regex ignored)', async () => {
+  const mock = await boot({ fixture: state({ tabs: [
+    entry({ id: 'X', url: 'https://ads.example.com/a', liveTabId: 200, liveWindowId: 1 }),
+    entry({ id: 'Y', url: 'https://ads.example.com/b', liveTabId: null }),
+    entry({ id: 'Z', url: 'https://keep.com', liveTabId: 201, liveWindowId: 1 }),
+  ] }) });
+  await send(mock, { type: 'updateSettings', settings: { mergeCloseUrls: ['^https://ads\\.', '(' , ' '] } });
+  assert.deepEqual((await getState(mock)).settings.mergeCloseUrls, ['^https://ads\\.']);
+  assert.equal((await send(mock, { type: 'getDuplicateCount' })).extraTabs, 2);
+  const r = await send(mock, { type: 'mergeDuplicates' });
+  assert.equal(r.merged, 2);
+  assert.deepEqual(Object.keys((await getState(mock)).tabs), ['Z']);
+  assert.deepEqual(mock.calls.tabsRemove.flat(), [200]);
+});
+
+// The mock's query({active}) returns the first live tab — that's "the tab the user is looking at".
+test('mergeCloseUrls also closes matching untracked tabs (e.g. blank New Tab), incl. other windows\' active ones', async () => {
+  const mock = await boot({
+    fixture: state({ tabs: [entry({ id: 'Z', url: 'https://keep.com', liveTabId: 201, liveWindowId: 1 })] }),
+    liveTabs: [
+      { id: 201, url: 'https://keep.com', active: true },
+      { id: 300, url: 'chrome://newtab/' },
+      { id: 301, url: '', pendingUrl: 'chrome://newtab/' },
+      { id: 302, windowId: 2, url: 'chrome://newtab/', active: true },
+      { id: 303, url: 'chrome://settings/' },
+    ],
+  });
+  await send(mock, { type: 'updateSettings', settings: { mergeCloseUrls: ['^chrome://newtab'] } });
+  assert.equal((await send(mock, { type: 'getDuplicateCount' })).extraTabs, 3);
+  const r = await send(mock, { type: 'mergeDuplicates' });
+  assert.equal(r.merged, 3);
+  assert.deepEqual(mock.calls.tabsRemove.flat().sort(), [300, 301, 302]);
+  assert.deepEqual(Object.keys((await getState(mock)).tabs), ['Z']);
+});
+
+test('mergeCloseUrls never closes the tab the user is looking at', async () => {
+  const mock = await boot({ liveTabs: [{ id: 400, url: 'chrome://newtab/', active: true }, { id: 401, url: 'chrome://newtab/' }] });
+  await send(mock, { type: 'updateSettings', settings: { mergeCloseUrls: ['^chrome://newtab'] } });
+  await send(mock, { type: 'mergeDuplicates' });
+  assert.deepEqual(mock.calls.tabsRemove.flat(), [401]);
+});
