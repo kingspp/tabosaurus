@@ -14,7 +14,7 @@ The real, active codebase is this **`tabosaurus/`** folder, which is the git rep
 - The three UI folders (`sidebar/`, `dashboard/`, `spotlight/`) are **thin clients**. They `getState`, render, listen for `chrome.storage.onChanged`, and send messages. They never write storage directly.
 - The defining feature is the **history-vs-saved differentiator** in `background.js`: a closed Inbox tab is discarded as transient history unless the user signalled intent (filed into a project / pinned) or keeps reopening it (frequency ≥ `keepThreshold`, default 3). Don't regress this — `tests/lifecycle.test.js` guards it.
 - Users own their data via **Export/Import JSON** (`exportData` / `importData` handlers, surfaced in the dashboard Settings → "Backup & Restore"). Import offers **replace** or **merge**. There is intentionally **no** automatic cross-version data migration — JSON backup is the supported path.
-- **Merge windows** (`mergeWindows`, dashboard bulk bar) consolidates the windows spanned by the multi-selected tabs into one via `chrome.tabs.move`. It's selection-scoped and explicit — windows are layout, so the manager never reorganizes them on its own.
+- **Merge windows** (`mergeWindows`, dashboard bulk bar) consolidates the windows spanned by the multi-selected tabs into one via `chrome.tabs.move`. It's selection-scoped and explicit — windows are layout, so the manager never reorganizes them on its own. Exception: with the opt-in `sensitiveWindow` setting, sensitive tabs are moved into a dedicated window and normal tabs that load a page there are moved back out; see README → Sensitive tabs and Share mode.
 
 ## Setup, run, test
 
@@ -52,7 +52,7 @@ This is expected, not optional:
 3. Run `npm test` and confirm green before declaring done. If you fixed a bug, first add a test that fails on the old behavior, then fix it.
 4. Sanity-check that your test isn't vacuous: it should fail if you temporarily break the code it covers.
 
-Map of test files: `lifecycle` (tab create/close, keep-vs-discard, frequency), `duplicates` (dedupe), `projects` (CRUD + Inbox invariants), `tab-actions` (focus/close/bulk/remove), `sessions` (closeSafely + restore), `export-import` (JSON backup/restore, replace + merge), `migration-settings` (history-split migration, settings, load invariants).
+Map of test files: `lifecycle` (tab create/close, keep-vs-discard, frequency), `duplicates` (dedupe), `projects` (CRUD + Inbox invariants), `tab-actions` (focus/close/bulk/remove), `sessions` (closeSafely + restore), `export-import` (JSON backup/restore, replace + merge), `migration-settings` (history-split migration, settings, load invariants), `sensitive` (sensitive flag, routing, merge), `share-mode` (curtain, minimize, focus guard, refusals).
 
 ## Legacy files — recommend deleting
 

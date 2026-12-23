@@ -37,13 +37,26 @@ const DEFAULT_SETTINGS = {
   spotlightProjectBoost: true,     // spotlight ranks the current tab's project first
   numberedTabShortcuts: false,     // show 1-5 badges in spotlight and jump to a result by pressing its number
   mergeCloseUrls:       [],        // regex strings; tabs whose URL matches are closed by "Merge duplicates"
+  sensitiveMarkers:     true,      // red favicon on sensitive tabs (inert until something is marked)
+  sensitiveWindow:      false,     // auto-move sensitive tabs into one dedicated window
+  sensitiveUrls:        [],        // regex strings; tabs whose URL matches are sensitive
 };
 
-// Returns a predicate for URLs matching any mergeCloseUrls pattern (invalid patterns ignored).
-function mergeCloseMatcher() {
+// Returns a predicate for URLs matching any pattern in `list` (invalid patterns ignored).
+function urlMatcher(list) {
   const res = [];
-  for (const p of state.settings.mergeCloseUrls || []) { try { res.push(new RegExp(p)); } catch {} }
+  for (const p of list || []) { try { res.push(new RegExp(p)); } catch {} }
   return url => res.some(r => r.test(url));
+}
+const mergeCloseMatcher = () => urlMatcher(state.settings.mergeCloseUrls);
+const sensitiveMatcher  = () => urlMatcher(state.settings.sensitiveUrls);
+
+// Trim, drop blanks and patterns that don't compile.
+function cleanRegexList(list) {
+  return (Array.isArray(list) ? list : []).map(x => String(x).trim()).filter(x => {
+    if (!x) return false;
+    try { new RegExp(x); return true; } catch { return false; }
+  });
 }
 
 // Open tabs we don't track (chrome://newtab etc.) that match a mergeCloseUrls pattern.
@@ -88,6 +101,8 @@ async function loadState() {
     state.stats = state.stats || { totalMerged: 0, mergeEvents: [] };
     state.urlStats = state.urlStats || {};
     migrateHistorySplit();
+    ensureRuntimeFields();
+    recomputeSensitive();
     // One-time: adopt active-project routing as the default workflow. Runs once;
     // if the user later switches back to Inbox-first in Settings, it stays.
     if (!state.routingDefaultV2) {
@@ -140,8 +155,16 @@ function migrateHistorySplit() {
   state.migratedHistorySplit = true;
 }
 
+// Runtime-only fields (never imported): the dedicated window and Share mode.
+function ensureRuntimeFields() {
+  if (state.sensitiveWindowId === undefined) state.sensitiveWindowId = null;
+  state.shareMode = { on: false, curtainTabId: null, prevActiveTabId: null, ...(state.shareMode || {}) };
+}
+
 function freshState() {
   return {
+    sensitiveWindowId: null,
+    shareMode: { on: false, curtainTabId: null, prevActiveTabId: null },
     projects: { inbox: makeInbox() },
     projectOrder: ['inbox'],
     tabs: {},
@@ -207,7 +230,8 @@ function sanitizeImported(s) {
 
 // Replace: the backup becomes the entire state.
 function replaceImport(incoming) {
-  state = sanitizeImported(incoming);
+  const { sensitiveWindowId, shareMode } = state;   // runtime fields survive an import
+  state = { ...sanitizeImported(incoming), sensitiveWindowId, shareMode };
 }
 
 // Merge: fold the backup into the current state without clobbering it.
@@ -274,6 +298,13 @@ function projectAbbrev(name) {
 async function updateActionBadge() {
   syncPageIndicator();
   try {
+    if (state?.shareMode?.on) {
+      await chrome.action.setBadgeText({ text: 'LIVE' });
+      await chrome.action.setBadgeBackgroundColor({ color: '#E24B4A' });
+      try { await chrome.action.setBadgeTextColor({ color: '#ffffff' }); } catch {}
+      await chrome.action.setTitle({ title: 'Tabosaurus — Share mode on' });
+      return;
+    }
     const pid  = state?.viewedProjectId || 'inbox';
     const proj = state?.projects?.[pid];
     if (!proj || pid === 'inbox') {
@@ -299,7 +330,8 @@ function syncPageIndicator() {
   const pid  = state?.viewedProjectId || 'inbox';
   const proj = state?.projects?.[pid];
   const ind  = { enabled: state?.settings?.pageIndicator !== false, projectId: pid,
-                 name: proj?.name ?? null, color: proj?.color ?? null };
+                 name: (state?.shareMode?.on && proj?.sensitive) ? null : (proj?.name ?? null),
+                 color: proj?.color ?? null };
   const json = JSON.stringify(ind);
   if (json === lastIndicator) return;
   lastIndicator = json;
@@ -355,6 +387,181 @@ async function showProjectToast(proj) {
       args: [proj.name, proj.color || '#4aa3e8'],
     });
   } catch {}
+}
+
+// ─── Sensitive tabs, sensitive window, Share mode ─────────────────────────────
+
+// entry.sensitive is derived: its project is marked, or its URL matches sensitiveUrls.
+// When the effective red-favicon marker flips, tell the page's content script
+// (it may not have one — errors swallowed).
+function refreshSensitive(entry, match = sensitiveMatcher(), markersBefore = state.settings.sensitiveMarkers) {
+  const before = !!entry.sensitive && !!markersBefore;
+  entry.sensitive = !!state.projects[entry.projectId]?.sensitive || !!(entry.url && match(entry.url));
+  const now = entry.sensitive && !!state.settings.sensitiveMarkers;
+  if (entry.liveTabId != null && now !== before) {
+    try {
+      Promise.resolve(chrome.tabs.sendMessage(entry.liveTabId, { type: 'tabosaurusMarker', sensitive: now })).catch(() => {});
+    } catch {}
+  }
+}
+
+function recomputeSensitive(markersBefore) {
+  const match = sensitiveMatcher();
+  for (const e of Object.values(state.tabs)) refreshSensitive(e, match, markersBefore);
+}
+
+// Share-mode filter for URLs from outside our entries (history, bookmarks, openUrl).
+function sensitiveUrlFilter() {
+  const match = sensitiveMatcher();
+  const known = new Set(Object.values(state.tabs).filter(e => e.sensitive && e.url).map(e => normUrl(e.url)));
+  return url => !!url && (match(url) || known.has(normUrl(url)));
+}
+
+const HIDDEN = { ok: false, error: 'hidden-while-sharing' };
+
+async function windowAlive(id) {
+  if (id == null) return false;
+  try { await chrome.windows.get(id); return true; } catch { return false; }
+}
+
+// Routing + curtain work is serialized so concurrent tab events can't create two windows.
+let routeChain = Promise.resolve();
+function inRouteQueue(fn) {
+  const p = routeChain.then(fn);
+  routeChain = p.catch(() => {});
+  return p;
+}
+
+// Hide the sensitive window: curtain tab on top, then minimize. Fails closed on partial errors.
+async function hideSensitiveWindow() {
+  const id = state.sensitiveWindowId;
+  if (!(await windowAlive(id))) return;
+  const sm = state.shareMode;
+  try {
+    if (sm.curtainTabId == null) {
+      const [active] = await chrome.tabs.query({ active: true, windowId: id });
+      sm.prevActiveTabId = active?.id ?? null;
+      const t = await chrome.tabs.create({ windowId: id, url: chrome.runtime.getURL('share/curtain.html'), active: true });
+      sm.curtainTabId = t.id;
+    } else {
+      await chrome.tabs.update(sm.curtainTabId, { active: true });
+    }
+  } catch (e) { console.warn('[Tabosaurus] curtain failed:', e.message); }
+  try { await chrome.windows.update(id, { state: 'minimized' }); } catch {}
+}
+
+// Last focused normal window other than the sensitive one: where normal tabs go when they leave it.
+let lastWorkWindowId = null;
+
+async function workWindowId() {
+  try {
+    const w = lastWorkWindowId != null && lastWorkWindowId !== state.sensitiveWindowId
+      && await chrome.windows.get(lastWorkWindowId);
+    if (w && (w.type ?? 'normal') === 'normal') return w.id;
+  } catch {}
+  const all = await chrome.windows.getAll({});
+  return all.find(w => w.type === 'normal' && w.id !== state.sensitiveWindowId)?.id ?? null;
+}
+
+// A normal tab that loads a real page in the sensitive window moves to the work window.
+async function routeOut(entry) {
+  if (!/^https?:/.test(entry.url || '')) return;   // blank new tabs stay until a URL is typed
+  const sharing = state.shareMode.on;
+  let follow = false;
+  if (!sharing) try { follow = !!(await chrome.tabs.get(entry.liveTabId)).active; } catch {}
+  let winId = await workWindowId();
+  if (winId != null) {
+    await chrome.tabs.move([entry.liveTabId], { windowId: winId, index: -1 });
+  } else {
+    winId = (await chrome.windows.create({ tabId: entry.liveTabId, focused: follow })).id;
+  }
+  entry.liveWindowId = winId;
+  if (follow) {
+    await chrome.tabs.update(entry.liveTabId, { active: true });
+    await chrome.windows.update(winId, { focused: true });
+  }
+}
+
+// Sensitive live tabs move into the dedicated window (created on first use); normal ones move out.
+async function routeOne(entry) {
+  if (!state.settings.sensitiveWindow || entry.liveTabId == null) return;
+  if (!entry.sensitive) {
+    if (state.sensitiveWindowId == null || entry.liveWindowId !== state.sensitiveWindowId) return;
+    try { await routeOut(entry); schedSave(); }
+    catch (e) { console.warn('[Tabosaurus] moving tab out of sensitive window failed:', e.message); }
+    return;
+  }
+  if (state.sensitiveWindowId != null && entry.liveWindowId === state.sensitiveWindowId) return;
+  try {
+    const sharing = state.shareMode.on;
+    let winId = state.sensitiveWindowId;
+    if (winId != null && await windowAlive(winId)) {
+      await chrome.tabs.move([entry.liveTabId], { windowId: winId, index: -1 });
+    } else {
+      const w = await chrome.windows.create({ tabId: entry.liveTabId, focused: !sharing });
+      winId = w.id;
+      state.sensitiveWindowId = winId;
+    }
+    entry.liveWindowId = winId;
+    if (sharing) {
+      await hideSensitiveWindow();
+    } else {
+      await chrome.tabs.update(entry.liveTabId, { active: true });
+      await chrome.windows.update(winId, { focused: true });
+    }
+    schedSave();
+  } catch (e) { console.warn('[Tabosaurus] sensitive routing failed:', e.message); }
+}
+
+async function sweepNow() {
+  for (const e of Object.values(state.tabs)) await routeOne(e);
+}
+const routeSensitive = entry => inRouteQueue(() => routeOne(entry));
+const sweepSensitive = () => inRouteQueue(sweepNow);
+
+async function setShareMode(on) {
+  const sm = state.shareMode;
+  if (on === sm.on) return;
+  sm.on = on;
+  try {
+    await inRouteQueue(async () => {
+      if (on) {
+        if (state.settings.sensitiveWindow) await sweepNow();
+        await hideSensitiveWindow();
+        return;
+      }
+      const { curtainTabId, prevActiveTabId } = sm;
+      sm.curtainTabId = sm.prevActiveTabId = null;
+      if (await windowAlive(state.sensitiveWindowId)) {
+        try { await chrome.windows.update(state.sensitiveWindowId, { state: 'normal' }); } catch {}
+        if (prevActiveTabId != null) try { await chrome.tabs.update(prevActiveTabId, { active: true }); } catch {}
+      }
+      // Remove every curtain, not just ours: a restart mid-share restores the old one.
+      const curtainUrl = chrome.runtime.getURL('share/curtain.html');
+      const curtains = (await chrome.tabs.query({})).filter(t => t.url === curtainUrl).map(t => t.id);
+      if (curtainTabId != null && !curtains.includes(curtainTabId)) curtains.push(curtainTabId);
+      if (curtains.length) try { await chrome.tabs.remove(curtains); } catch {}
+    });
+  } finally { await commitSave(); }
+}
+
+// Startup: validate/adopt the sensitive window, and re-hide it if the browser
+// restarted mid-share (tab ids are new, so the old curtain is forgotten).
+async function restoreSensitiveWindow() {
+  if (!(await windowAlive(state.sensitiveWindowId))) state.sensitiveWindowId = null;
+  if (state.sensitiveWindowId == null && state.settings.sensitiveWindow) {
+    const wins = await chrome.windows.getAll({ populate: true });
+    for (const w of wins) {
+      if (w.type !== 'normal' || !Array.isArray(w.tabs)) continue;
+      const tracked = w.tabs.map(t => findEntryByLiveId(t.id)).filter(Boolean);
+      if (tracked.length && tracked.every(e => e.sensitive)) { state.sensitiveWindowId = w.id; break; }
+    }
+  }
+  if (state.shareMode.on) {
+    state.shareMode.curtainTabId = state.shareMode.prevActiveTabId = null;
+    await inRouteQueue(hideSensitiveWindow);
+  }
+  await commitSave();
 }
 
 // ─── Tab utilities ────────────────────────────────────────────────────────────
@@ -561,6 +768,7 @@ function createTabEntry({ url, title, favIconUrl, liveTabId, liveWindowId, proje
     reused.letter = c.letter; reused.cb = c.cb; reused.cf = c.cf;
     recordOpen(reused, url);
     refreshNotification(reused, false);
+    refreshSensitive(reused);
     return reused.id;
   }
 
@@ -592,6 +800,7 @@ function createTabEntry({ url, title, favIconUrl, liveTabId, liveWindowId, proje
     audible:       false,
   };
   recordOpen(state.tabs[id], url);
+  refreshSensitive(state.tabs[id]);
   return id;
 }
 
@@ -632,6 +841,7 @@ async function syncLiveTabs() {
       absorbDuplicateEntries(existing);
     }
   }
+  recomputeSensitive();
   schedSave();
 }
 
@@ -670,7 +880,7 @@ chrome.tabs.onCreated.addListener(tab => {
   schedSave();
 });
 
-chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
   if (!state) return;
   const entry = findEntryByLiveId(tabId);
   // Start a load timer for any navigation we aren't already timing — most tabs
@@ -697,6 +907,7 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
         pendingLoads.delete(tabId);
       }
       schedSave();
+      await routeSensitive(state.tabs[entryId]);
     }
     return;
   }
@@ -727,7 +938,9 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   const c = tabColors(entry.url, entry.title);
   entry.letter = c.letter; entry.cb = c.cb; entry.cf = c.cf;
   refreshNotification(entry, tab.audible);
+  if (changeInfo.url) refreshSensitive(entry);
   schedSave();
+  if (changeInfo.url) await routeSensitive(entry);
 });
 
 chrome.tabs.onRemoved.addListener(tabId => {
@@ -783,6 +996,7 @@ chrome.commands.onCommand.addListener(async cmd => {
   if (!state) await loadState();
   if (cmd === 'open-spotlight') await openSpotlight();
   if (cmd === 'open-dashboard') await openDashboard();
+  if (cmd === 'toggle-share-mode') await setShareMode(!state.shareMode.on);
   if (cmd === 'cycle-project-next' || cmd === 'cycle-project-prev') {
     const proj = cycleViewedProject(cmd === 'cycle-project-next' ? 1 : -1);
     if (proj) {
@@ -790,6 +1004,25 @@ chrome.commands.onCommand.addListener(async cmd => {
       await updateActionBadge(); // immediate, no debounce
       await showProjectToast(proj);
     }
+  }
+});
+
+// Share mode guard: if the hidden window gets focus (e.g. via Chrome's Window
+// menu) while sharing, push it back down. Lazy-loads state so it fails closed.
+chrome.windows.onFocusChanged.addListener(async winId => {
+  if (!state) await loadState();
+  if (winId != null && winId !== chrome.windows.WINDOW_ID_NONE && winId !== state.sensitiveWindowId) lastWorkWindowId = winId;
+  if (state.shareMode.on && winId != null && winId === state.sensitiveWindowId) {
+    try { await chrome.windows.update(winId, { state: 'minimized' }); } catch {}
+  }
+});
+
+chrome.windows.onRemoved.addListener(async winId => {
+  if (!state) await loadState();
+  if (winId === state.sensitiveWindowId) {
+    state.sensitiveWindowId = null;
+    state.shareMode.curtainTabId = state.shareMode.prevActiveTabId = null;
+    schedSave();
   }
 });
 
@@ -895,6 +1128,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         break;
 
       case 'openUrl': {
+        if (state.shareMode.on && sensitiveUrlFilter()(msg.url)) { sendResponse(HIDDEN); break; }
         await chrome.tabs.create({ url: msg.url });
         sendResponse({ ok: true });
         break;
@@ -1006,7 +1240,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             if (!hostFavicons[h]) hostFavicons[h] = entry.favIconUrl;
           } catch {}
         }
-        const enriched = results.map(item => {
+        const hideUrl = state.shareMode.on ? sensitiveUrlFilter() : null;
+        const enriched = results.filter(item => !hideUrl?.(item.url)).map(item => {
           let favIconUrl = '';
           try { favIconUrl = hostFavicons[new URL(item.url).hostname] || ''; } catch {}
           return { ...item, favIconUrl };
@@ -1023,7 +1258,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           results = await chrome.bookmarks.search(bq || '');
         } catch {}
         // Only keep leaf nodes (actual bookmarks, not folders) with a URL
-        const leaves = results.filter(b => b.url);
+        const hideUrl2 = state.shareMode.on ? sensitiveUrlFilter() : null;
+        const leaves = results.filter(b => b.url && !hideUrl2?.(b.url));
         // Enrich with favicons
         const hostFavicons2 = {};
         for (const entry of Object.values(state.tabs)) {
@@ -1106,6 +1342,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const { tabEntryId, toProjectId } = msg;
         if (state.tabs[tabEntryId]) {
           state.tabs[tabEntryId].projectId = toProjectId;
+          refreshSensitive(state.tabs[tabEntryId]);
+          await routeSensitive(state.tabs[tabEntryId]);
           await commitSave();
         }
         sendResponse({ ok: true });
@@ -1115,10 +1353,51 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       case 'assignTabs': {
         const { tabEntryIds, toProjectId } = msg;
         for (const id of tabEntryIds) {
-          if (state.tabs[id]) state.tabs[id].projectId = toProjectId;
+          if (state.tabs[id]) { state.tabs[id].projectId = toProjectId; refreshSensitive(state.tabs[id]); }
         }
+        for (const id of tabEntryIds) if (state.tabs[id]) await routeSensitive(state.tabs[id]);
         await commitSave();
         sendResponse({ ok: true });
+        break;
+      }
+
+      case 'setProjectSensitive': {
+        const proj = state.projects[msg.projectId];
+        if (!proj) { sendResponse({ ok: false, error: 'Project not found' }); break; }
+        if (msg.sensitive) proj.sensitive = true; else delete proj.sensitive;
+        recomputeSensitive();
+        if (state.settings.sensitiveWindow) await sweepSensitive();
+        await commitSave();
+        sendResponse({ ok: true });
+        break;
+      }
+
+      case 'toggleSensitiveSite': {
+        let u = null;
+        try { u = new URL(msg.url); } catch {}
+        if (!u || (u.protocol !== 'http:' && u.protocol !== 'https:')) {
+          sendResponse({ ok: false, error: 'Only http(s) pages can be marked sensitive' });
+          break;
+        }
+        const pattern = `^https?://${u.host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/`;
+        const list = state.settings.sensitiveUrls || [];
+        const added = !list.includes(pattern);
+        state.settings.sensitiveUrls = added ? [...list, pattern] : list.filter(x => x !== pattern);
+        recomputeSensitive();
+        if (state.settings.sensitiveWindow) await sweepSensitive();
+        await commitSave();
+        sendResponse({ ok: true, added, pattern });
+        break;
+      }
+
+      case 'setShareMode':
+        await setShareMode(!!msg.on);
+        sendResponse({ ok: true, on: state.shareMode.on });
+        break;
+
+      case 'getTabMarker': {
+        const e = findEntryByLiveId(sender.tab?.id);
+        sendResponse({ ok: true, sensitive: !!(e?.sensitive && state.settings.sensitiveMarkers) });
         break;
       }
 
@@ -1127,6 +1406,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const { tabEntryId } = msg;
         const entry = state.tabs[tabEntryId];
         if (!entry) { sendResponse({ ok: false, error: 'Entry not found' }); break; }
+        if (state.shareMode.on && entry.sensitive) { sendResponse(HIDDEN); break; }
 
         if (entry.liveTabId !== null && state.settings.focusExistingTab) {
           try {
@@ -1249,13 +1529,23 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           break;
         }
         // Target = the selected window with the most tabs, so we move the fewest.
-        let target = normals[0];
-        for (const w of normals) if (w.tabs.length > target.tabs.length) target = w;
+        // The sensitive window is never the target, and only its tracked
+        // non-sensitive tabs may leave it (sensitive tabs, curtain, untracked stay).
+        const sw = state.sensitiveWindowId;
+        const candidates = normals.filter(w => sw == null || w.id !== sw);
+        let target = candidates[0];
+        for (const w of candidates) if (w.tabs.length > target.tabs.length) target = w;
 
         const toMove = [];
         for (const w of normals) {
           if (w.id === target.id) continue;
-          for (const t of w.tabs) toMove.push(t.id);   // preserves per-window order
+          for (const t of w.tabs) {   // preserves per-window order
+            if (sw != null && w.id === sw) {
+              const e = findEntryByLiveId(t.id);
+              if (!e || e.sensitive) continue;
+            }
+            toMove.push(t.id);
+          }
         }
         if (toMove.length) {
           try { await chrome.tabs.move(toMove, { windowId: target.id, index: -1 }); } catch (e) {
@@ -1265,6 +1555,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             const entry = findEntryByLiveId(id);
             if (entry) entry.liveWindowId = target.id;
           }
+          if (state.settings.sensitiveWindow) await sweepSensitive();   // sensitive tabs that rode along go back
           try { await chrome.windows.update(target.id, { focused: true }); } catch {}
           schedSave();
         }
@@ -1275,6 +1566,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       // ── Project restore ───────────────────────────────────────────────────
       case 'restoreProject': {
         const { projectId } = msg;
+        if (state.shareMode.on && (state.projects[projectId]?.sensitive ||
+            Object.values(state.tabs).some(t => t.projectId === projectId && t.sensitive))) {
+          sendResponse(HIDDEN);
+          break;
+        }
         const projectTabs  = Object.values(state.tabs).filter(t => t.projectId === projectId && t.liveTabId === null);
         if (!projectTabs.length) { sendResponse({ ok: true, note: 'No closed tabs to restore' }); break; }
 
@@ -1431,14 +1727,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           const n = Math.round(Number(incoming.spotlightResultLimit));
           incoming.spotlightResultLimit = Number.isFinite(n) ? Math.min(50, Math.max(1, n)) : DEFAULT_SETTINGS.spotlightResultLimit;
         }
-        if ('mergeCloseUrls' in incoming) {
-          const list = Array.isArray(incoming.mergeCloseUrls) ? incoming.mergeCloseUrls : [];
-          incoming.mergeCloseUrls = list.map(x => String(x).trim()).filter(x => {
-            if (!x) return false;
-            try { new RegExp(x); return true; } catch { return false; }
-          });
-        }
+        if ('mergeCloseUrls' in incoming) incoming.mergeCloseUrls = cleanRegexList(incoming.mergeCloseUrls);
+        if ('sensitiveUrls'  in incoming) incoming.sensitiveUrls  = cleanRegexList(incoming.sensitiveUrls);
+        const was = state.settings;
         state.settings = { ...state.settings, ...incoming };
+        const now = state.settings;
+        const urlsChanged = JSON.stringify(was.sensitiveUrls) !== JSON.stringify(now.sensitiveUrls);
+        if (urlsChanged || was.sensitiveMarkers !== now.sensitiveMarkers) recomputeSensitive(was.sensitiveMarkers);
+        if (now.sensitiveWindow && (!was.sensitiveWindow || urlsChanged)) await sweepSensitive();
         await commitSave();
         sendResponse({ ok: true });
         break;
@@ -1524,6 +1820,7 @@ async function disableSidePanelClick() {
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   await loadState();
   await syncLiveTabs();
+  await restoreSensitiveWindow();
   await disableSidePanelClick();
   await updateActionBadge();
   console.log(`[Tabosaurus] ${reason === 'install' ? 'Installed' : 'Updated'}. ${Object.keys(state.tabs).length} tabs tracked.`);
@@ -1532,6 +1829,7 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
 chrome.runtime.onStartup.addListener(async () => {
   await loadState();
   await syncLiveTabs();
+  await restoreSensitiveWindow();
   await disableSidePanelClick();
   await updateActionBadge();
   console.log(`[Tabosaurus] Started. ${Object.keys(state.tabs).length} tab entries loaded.`);

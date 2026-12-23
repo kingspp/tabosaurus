@@ -65,7 +65,7 @@ Persisted under `chrome.storage.local["tabosaurusState"]`:
 
 ```
 state = {
-  projects:      { [id]: { id, name, color, createdAt, lastActiveAt } },   // 'inbox' always exists
+  projects:      { [id]: { id, name, color, createdAt, lastActiveAt, sensitive? } },   // 'inbox' always exists
   projectOrder:  [ projectId, ... ],                                       // 'inbox' first
   tabs:          { [entryId]: TabEntry },
   windowLayouts: { [projectId]: { windows: [ { tabIds[], bounds } ] } },   // for restore
@@ -74,6 +74,8 @@ state = {
   stats:         { totalMerged, mergeEvents[] },
   urlStats:      { [normUrl]: { count, lastOpenedAt } },                   // the saved-vs-history signal
   migratedHistorySplit: true,
+  sensitiveWindowId,   // runtime: the dedicated sensitive window (not exported)
+  shareMode: { on, curtainTabId, prevActiveTabId },   // runtime (not exported)
 }
 
 TabEntry = {
@@ -84,6 +86,7 @@ TabEntry = {
   letter, cb, cf,                 // derived favicon-fallback colors
   firstLoadMs, restoreLoadMs, restoreCount, lastRestoreAt,  // load-timing stats
   kept,         // true once the entry survived a close as "saved"
+  sensitive,    // derived: project marked sensitive or URL matches sensitiveUrls
   _countedUrl,  // internal: guards double-counting opens on SPA churn
 }
 ```
@@ -106,22 +109,34 @@ Every entry is `chrome.runtime.sendMessage({ type, ...args })` → `{ ok, ... }`
 | `deleteHistory` | `url` | Remove a URL from Chrome history. |
 | `createProject` / `renameProject` / `recolorProject` / `deleteProject` / `reorderProjects` | various | Project CRUD. Deleting a project reassigns its tabs to Inbox; Inbox can't be deleted. |
 | `assignTab` / `assignTabs` | `tabEntryId(s), toProjectId` | File tabs into a project. |
-| `focusTab` | `tabEntryId` | Focus the live tab if open, else open a fresh one. |
+| `focusTab` | `tabEntryId` | Focus the live tab if open, else open a fresh one. While sharing, refuses sensitive targets with `{ ok:false, error:'hidden-while-sharing' }` (also `openUrl`, `restoreProject`). |
 | `closeTab` / `bulkCloseTabs` | `tabEntryId(s)` | Close live tabs; bulk-close keeps entries as saved. |
 | `removeTabEntries` | `tabEntryIds` | Delete entries entirely (closing any live tabs). |
 | `openSideBySide` | `tabEntryIds` | Open selected tabs in snapped side-by-side windows. |
-| `mergeWindows` | `windowIds?` | Consolidate the given windows into one (the window with the most tabs is the target, via `chrome.tabs.move`). The dashboard derives `windowIds` from the multi-selected tabs; omitting it merges every normal window. |
+| `mergeWindows` | `windowIds?` | Consolidate the given windows into one (the window with the most tabs is the target, via `chrome.tabs.move`). The dashboard derives `windowIds` from the multi-selected tabs; omitting it merges every normal window. Never targets the sensitive window; sensitive tabs stay in it. |
 | `restoreProject` | `projectId` | Reopen a project's closed tabs (layout / lazy / all-at-once per settings). |
 | `closeSafely` | — | Snapshot every project's window layout, then close all tabs — reopen later intact. |
 | `parkProject` | `projectId` | Snapshot and close just one project's live tabs (entries kept); `restoreProject` reopens them. |
 | `updateSettings` | `settings` | Merge into `state.settings`. |
 | `setViewedProject` | `projectId` | Track which project the rail is viewing. |
+| `setProjectSensitive` | `projectId, sensitive` | Mark/unmark a Project as sensitive; recomputes every entry's `sensitive` flag and routes tabs if the sensitive window is on. |
+| `toggleSensitiveSite` | `url` | Add or remove `^https?://<host>/` in `sensitiveUrls`. Returns `{ added, pattern }`. |
+| `setShareMode` | `on` | Enter/exit Share mode: curtain tab + minimize the sensitive window, LIVE badge, UIs hide sensitive entries. |
+| `getTabMarker` | — (uses `sender.tab`) | Content script asks whether its tab gets the red favicon. |
 | `exportData` | — | Returns a versioned JSON envelope (`{ format, version, exportedAt, state }`) of the full state. |
 | `importData` | `payload, mode` | Restore from a backup. `mode` is `'replace'` (backup becomes the whole state) or `'merge'` (fold in: new projects added, tabs re-added with fresh ids, URL frequency accumulated). Imported entries have their live-tab links dropped. |
 
 ## Settings (`DEFAULT_SETTINGS`)
 
-`restoreWindowLayout` (on), `restoreWindowBounds` (on), `lazyRestore` (on), `routingMode` ('inbox'), `focusExistingTab` (on), `openSideBySide` (on), `confirmBulkClose` (on), `sidebarCollapsed` (off), `theme` ('system'), `keepThreshold` (3). New behaviors should ship behind a setting flag.
+`restoreWindowLayout` (on), `restoreWindowBounds` (on), `lazyRestore` (on), `routingMode` ('inbox'), `focusExistingTab` (on), `openSideBySide` (on), `confirmBulkClose` (on), `sidebarCollapsed` (off), `theme` ('system'), `keepThreshold` (3), `sensitiveMarkers` (on), `sensitiveWindow` (off), `sensitiveUrls` ([] — regex strings). New behaviors should ship behind a setting flag.
+
+## Sensitive tabs and Share mode
+
+For screen sharing. A tab is **sensitive** if its Project is marked sensitive (sidebar or dashboard Project menu, "Mark as sensitive") or its URL matches a `sensitiveUrls` pattern (Spotlight `/` → "Mark this site sensitive", or Settings → Privacy and sharing). Sensitive tabs get a red favicon (`sensitiveMarkers`, on by default).
+- With the opt-in `sensitiveWindow` setting, sensitive tabs are moved, without reloading, into one dedicated Tabosaurus window. A normal tab that loads a page in that window moves to your last-used other window, and you go with it; a blank new tab stays until you type a URL. A tab you drag by hand stays put until it navigates or the next sweep.
+- **Share mode** (Spotlight "Start Share mode", or the `toggle-share-mode` command) minimizes that window behind a curtain tab, shows a LIVE badge, and hides sensitive entries in the Tabosaurus UIs. It also refuses to focus, open, or restore sensitive tabs. The command has no default key; set one at `chrome://extensions/shortcuts`.
+- Known limits: a page navigated to a sensitive URL in the work window paints briefly before it is moved. A minimized window can appear in macOS App Exposé, so set "Minimize windows into application icon" and turn off notifications while sharing. UIs still receive full state in extension memory (nothing sensitive is drawn). Chrome's own UI (omnibox, History menu) is not hidden.
+- Tests: `tests/sensitive.test.js`, `tests/share-mode.test.js`.
 
 ## Backup & restore
 

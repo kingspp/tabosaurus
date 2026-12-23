@@ -56,6 +56,9 @@
         "mac":      "Alt+Shift+Comma"
       },
       "description": "Switch to previous project"
+    },
+    "toggle-share-mode": {
+      "description": "Toggle Share mode"
     }
   },
   "icons": {

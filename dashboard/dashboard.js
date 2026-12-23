@@ -186,6 +186,10 @@ function showProjMenu(e, projId) {
     items.push({ label: '✎  Rename',  action: () => startRename(projId, proj.name) });
     items.push({ label: '◉  Recolor', action: () => { hideProjMenu(); showColorPicker(e, projId); } });
     items.push({ label: '📦  Park',    action: () => { hideProjMenu(); parkProject(projId); } });
+    items.push({
+      label: proj.sensitive ? '🔓  Unmark sensitive' : '🔒  Mark as sensitive',
+      action: () => { hideProjMenu(); chrome.runtime.sendMessage({ type: 'setProjectSensitive', projectId: projId, sensitive: !proj.sensitive }); },
+    });
     items.push({ label: '⊘  Delete',  danger: true, action: () => { hideProjMenu(); deleteProject(projId); } });
   } else {
     items.push({ label: '✎  Rename',  action: () => startRename(projId, proj.name) });
@@ -292,6 +296,8 @@ function hideColorPicker() {
 
 function render() {
   if (!state) return;
+  // Share mode: leave a sensitive project's view so its name isn't in the header.
+  if (state.shareMode?.on && state.projects[activeView]?.sensitive) activeView = 'inbox';
   renderSidebar();
   renderMainHeader();
   renderTabRows();
@@ -318,6 +324,7 @@ function renderSidebar() {
   for (const projId of state.projectOrder) {
     const proj = state.projects[projId];
     if (!proj) continue;
+    if (state.shareMode?.on && proj.sensitive) continue;
     const tabs = tabsOf(projId);
     const isActive = activeView === projId;
 
@@ -337,6 +344,7 @@ function renderSidebar() {
     name.style.overflow = 'hidden';
     name.style.textOverflow = 'ellipsis';
     name.style.whiteSpace = 'nowrap';
+    if (proj.sensitive) name.textContent = '🔒 ' + proj.name;
 
     const badge = document.createElement('span');
     badge.className = projId === 'inbox' ? 'nav-badge accent' : 'nav-badge';
@@ -797,6 +805,7 @@ function showMoveMenu(e) {
     if (projId === activeView) continue;
     const proj = state.projects[projId];
     if (!proj) continue;
+    if (state.shareMode?.on && proj.sensitive) continue;
     const item = document.createElement('div');
     item.className = 'move-menu-item';
     const dot = document.createElement('span');
@@ -1326,6 +1335,11 @@ const SETTINGS_SPEC = [
   { group: 'Appearance', items: [
     { key: 'pageIndicator',        label: 'On-page project indicator',    desc: 'Show a small pill in the corner of every page marking the active project. Reload open tabs to apply.', kind: 'toggle' },
   ]},
+  { group: 'Privacy and sharing', items: [
+    { key: 'sensitiveWindow',  label: 'Sensitive window',  desc: 'Keep sensitive tabs (sensitive projects and matching sites) in their own window, so sharing your work window never shows them.', kind: 'toggle' },
+    { key: 'sensitiveMarkers', label: 'Red favicon on sensitive tabs', desc: 'Replace the site icon with a red square so you can spot sensitive tabs before clicking.', kind: 'toggle' },
+    { key: 'sensitiveUrls',    label: 'Sensitive sites (URL patterns)', desc: 'One regex per line. "Mark this site sensitive" in Spotlight adds lines here. Share mode shortcut: set it at chrome://extensions/shortcuts.', kind: 'textarea' },
+  ]},
 ];
 
 async function renderSettingsView() {
@@ -1810,8 +1824,9 @@ async function closeSafely() {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function tabsOf(projId) {
+  const hide = state.shareMode?.on === true;
   return Object.values(state.tabs)
-    .filter(t => t.projectId === projId)
+    .filter(t => t.projectId === projId && !(hide && t.sensitive))
     .sort((a, b) => (b.lastActiveAt ?? b.addedAt) - (a.lastActiveAt ?? a.addedAt));
 }
 

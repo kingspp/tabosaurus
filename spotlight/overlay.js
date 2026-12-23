@@ -39,7 +39,12 @@
     { glyph: '▦',  label: 'Open dashboard',            kbd: '⌥⇧D', action: 'openDashboard'   },
     { glyph: '⧉',  label: 'Merge duplicate tabs',     kbd: '',     action: 'mergeDuplicates' },
     { glyph: '⏻',  label: 'Close everything safely',  kbd: '',     action: 'closeSafely'     },
+    { glyph: '🔒', label: 'Mark this site sensitive', kbd: '',     action: 'toggleSensitiveSite' },
+    { glyph: '◉',  label: 'Start Share mode',         kbd: '',     action: 'toggleShareMode'     },
   ];
+  // Share-mode label depends on live state, so resolve it at render time.
+  const shareLabel = c => c.action === 'toggleShareMode' && tabosaurusState?.shareMode?.on
+    ? { ...c, label: 'Stop Share mode' } : c;
 
   // ── Shadow host ───────────────────────────────────────────────────────────────
   const host = document.createElement('div');
@@ -422,6 +427,7 @@
     const projs = (tabosaurusState?.projectOrder || [])
       .map(id => tabosaurusState.projects[id])
       .filter(Boolean)
+      .filter(p => !(tabosaurusState.shareMode?.on && p.sensitive))
       .filter(p => !q || p.name.toLowerCase().includes(q));
     if (!projs.length) {
       list.innerHTML = '<div class="tab-url-text" style="padding:12px 14px">No projects match.</div>';
@@ -586,7 +592,7 @@
       const body = document.createElement('div');
       body.className = 'tab-body';
       body.innerHTML = `
-        <div class="tab-title-text">${esc(tab.title || tab.url || '(no title)')}</div>
+        <div class="tab-title-text">${tab.sensitive ? '🔒 ' : ''}${esc(tab.title || tab.url || '(no title)')}</div>
         <div class="tab-url-text">${esc(shortUrl(tab.url))}</div>`;
       const meta = document.createElement('div');
       meta.className = 'tab-meta';
@@ -629,7 +635,8 @@
     if (query.trim()) return [];
     if (!tabosaurusState?.tabs) return [];
     return Object.values(tabosaurusState.tabs)
-      .filter(t => t.liveTabId !== null && ((t.unreadCount || 0) > 0 || t.audible))
+      .filter(t => t.liveTabId !== null && ((t.unreadCount || 0) > 0 || t.audible) &&
+        !(tabosaurusState.shareMode?.on && t.sensitive))
       .sort((a, b) => (b.unreadCount || 0) - (a.unreadCount || 0))
       .slice(0, 8);
   }
@@ -657,7 +664,7 @@
       const body = document.createElement('div');
       body.className = 'tab-body';
       body.innerHTML = `
-        <div class="tab-title-text">${esc(tab.title || tab.url || '(no title)')}</div>
+        <div class="tab-title-text">${tab.sensitive ? '🔒 ' : ''}${esc(tab.title || tab.url || '(no title)')}</div>
         <div class="tab-url-text">${esc(shortUrl(tab.url))}</div>`;
       const meta = document.createElement('div');
       meta.className = 'tab-meta';
@@ -692,7 +699,7 @@
       const body = document.createElement('div');
       body.className = 'tab-body';
       body.innerHTML = `
-        <div class="tab-title-text">${esc(tab.title || tab.url || '(no title)')}</div>
+        <div class="tab-title-text">${tab.sensitive ? '🔒 ' : ''}${esc(tab.title || tab.url || '(no title)')}</div>
         <div class="tab-url-text">${esc(shortUrl(tab.url))}</div>`;
       const meta = document.createElement('div');
       meta.className = 'tab-meta';
@@ -880,7 +887,7 @@
     if (cmdMode) {
       root.getElementById('tabs-list').innerHTML = ''; // stale tab rows are hidden but still .nav-row
       const cmdQuery = trimmed.slice(1).trim().toLowerCase();
-      const cmdResults = COMMANDS.filter(c =>
+      const cmdResults = COMMANDS.map(shareLabel).filter(c =>
         (c.action !== 'sideBySide' || sxsEnabled) &&
         (!cmdQuery || c.label.toLowerCase().includes(cmdQuery))
       );
@@ -903,7 +910,7 @@
     const pinnedTabs = trimmed ? [] : getPinnedTabs();
     const pinnedIds  = new Set(pinnedTabs.map(t => t.id));
     const tabResults = getTabResults().filter(t => !notifIds.has(t.id) && !pinnedIds.has(t.id));
-    const cmdResults = COMMANDS.filter(c =>
+    const cmdResults = COMMANDS.map(shareLabel).filter(c =>
       (c.action !== 'sideBySide' || sxsEnabled) &&
       (!trimmed || c.label.toLowerCase().includes(trimmed.toLowerCase()))
     );
@@ -1019,8 +1026,15 @@
   }
 
   // ── Actions ───────────────────────────────────────────────────────────────────
+  // Brief inline feedback in the footer count, then run `then` (default: close).
+  function flash(msg, then = close) {
+    root.getElementById('result-count').textContent = msg;
+    setTimeout(then, 700);
+  }
+
   async function jumpToTab(tabEntryId) {
-    await sendMsg({ type: 'focusTab', tabEntryId });
+    const r = await sendMsg({ type: 'focusTab', tabEntryId });
+    if (r?.error === 'hidden-while-sharing') return flash('Hidden while sharing');
     close();
   }
 
@@ -1083,6 +1097,15 @@
         close();
         break;
       }
+      case 'toggleSensitiveSite': {
+        const r = await sendMsg({ type: 'toggleSensitiveSite', url: location.href });
+        flash(r?.ok ? (r.added ? 'Marked sensitive' : 'Unmarked') : 'Not available on this page');
+        break;
+      }
+      case 'toggleShareMode':
+        await sendMsg({ type: 'setShareMode', on: !tabosaurusState?.shareMode?.on });
+        close();
+        break;
       default: break;
     }
   }

@@ -41,6 +41,8 @@ export function installChrome({ liveTabs = [] } = {}) {
     tabsOnActivated:  [],
     storageChanged:   [],
     sessionChanged:   [],
+    windowsOnFocusChanged: [],
+    windowsOnRemoved: [],
   };
 
   // chrome.storage.local backing store.
@@ -62,7 +64,17 @@ export function installChrome({ liveTabs = [] } = {}) {
     windowsGetAll: [],
     executeScript: [],
     historyDelete: [],
+    tabsSendMessage: [],
+    badgeText:     [],
+    badgeColor:    [],
+    badgeTitle:    [],
   };
+
+  // Per-window state persisted by windows.update ({state, focused}); a window is
+  // "known" if it has a state entry or any open tab.
+  const winState = new Map();
+  // Seedable results for chrome.history.search / chrome.bookmarks.search.
+  const seeds = { history: [], bookmarks: [] };
 
   // A mutable view of "what Chrome thinks is open right now" — used by
   // chrome.tabs.query and chrome.tabs.get. Tests can pass initial liveTabs.
@@ -116,9 +128,15 @@ export function installChrome({ liveTabs = [] } = {}) {
 
     tabs: {
       async query(_q = {}) {
-        // Minimal: return everything we consider open. background.js only uses
-        // query({}) and query({active,currentWindow}); refine if needed.
-        const all = [...openTabs.values()];
+        // Minimal: return everything we consider open. With windowId, filter to
+        // that window (and with active, to its active tab). Without windowId,
+        // `active` keeps its legacy "first tab" behaviour.
+        let all = [...openTabs.values()];
+        if (_q.windowId != null) {
+          all = all.filter(t => t.windowId === _q.windowId);
+          if (_q.active) all = all.filter(t => t.active);
+          return all;
+        }
         if (_q.active) return all.slice(0, 1);
         return all;
       },
@@ -130,12 +148,17 @@ export function installChrome({ liveTabs = [] } = {}) {
         const id = nextTabId++;
         const tab = { id, windowId: props.windowId ?? 1, active: false, ...props };
         // create({url: [...]}) is not used for tabs; that's windows.create.
+        if (tab.active) for (const t of openTabs.values()) if (t.windowId === tab.windowId) t.active = false;
         openTabs.set(id, tab);
         calls.tabsCreate.push({ id, ...props });
         return tab;
       },
       async update(id, props) {
         calls.tabsUpdate.push({ id, props });
+        if (props.active && openTabs.has(id)) {
+          const w = openTabs.get(id).windowId;
+          for (const t of openTabs.values()) if (t.windowId === w) t.active = false;
+        }
         if (openTabs.has(id)) Object.assign(openTabs.get(id), props);
         return openTabs.get(id) || { id, ...props };
       },
@@ -152,6 +175,9 @@ export function installChrome({ liveTabs = [] } = {}) {
           if (t && moveProps.windowId != null) t.windowId = moveProps.windowId;
         }
         return arr.map(id => openTabs.get(id)).filter(Boolean);
+      },
+      async sendMessage(id, msg) {
+        calls.tabsSendMessage.push({ id, msg });
       },
       async discard(id) {
         calls.tabsDiscard.push(id);
@@ -171,6 +197,14 @@ export function installChrome({ liveTabs = [] } = {}) {
       async create(props) {
         const id = nextWinId++;
         calls.windowsCreate.push(props);
+        winState.set(id, { state: 'normal', focused: !!props.focused });
+        // create({tabId}) moves that existing tab into the new window.
+        if (props.tabId != null) {
+          const t = openTabs.get(props.tabId);
+          if (!t) throw new Error(`No tab ${props.tabId}`);
+          t.windowId = id;
+          return { id, tabs: [t] };
+        }
         // Mirror Chrome: if url is an array, return that many tabs.
         const urls = Array.isArray(props.url) ? props.url : (props.url ? [props.url] : []);
         const tabs = urls.map((u) => {
@@ -183,11 +217,19 @@ export function installChrome({ liveTabs = [] } = {}) {
       },
       async update(id, props) {
         calls.windowsUpdate.push({ id, props });
+        const st = winState.get(id) || { state: 'normal', focused: false };
+        if (props.state != null)   st.state   = props.state;
+        if (props.focused != null) st.focused = props.focused;
+        winState.set(id, st);
         return { id, ...props };
       },
       async get(id) {
         calls.windowsGet.push(id);
-        return { id, left: 0, top: 0, width: 1280, height: 800 };
+        // Fixture window ids (< 500) are always known; ids in the mock-created range
+        // (>= 500) exist only while they have state or an open tab.
+        const known = id < 500 || winState.has(id) || [...openTabs.values()].some(t => t.windowId === id);
+        if (!known) throw new Error(`No window with id: ${id}`);
+        return { id, left: 0, top: 0, width: 1280, height: 800, state: winState.get(id)?.state ?? 'normal' };
       },
       async getAll(opts = {}) {
         calls.windowsGetAll.push(opts);
@@ -199,9 +241,12 @@ export function installChrome({ liveTabs = [] } = {}) {
         }
         return [...byWin.entries()].map(([id, tabs]) => ({
           id, type: 'normal',
+          state: winState.get(id)?.state ?? 'normal',
           tabs: opts.populate ? tabs : undefined,
         }));
       },
+      onFocusChanged: { addListener: addListener(listeners.windowsOnFocusChanged) },
+      onRemoved:      { addListener: addListener(listeners.windowsOnRemoved) },
     },
 
     runtime: {
@@ -215,9 +260,9 @@ export function installChrome({ liveTabs = [] } = {}) {
     commands: { onCommand: { addListener: addListener(listeners.command) } },
     action: {
       onClicked:              { addListener: addListener(listeners.actionClicked) },
-      async setBadgeText()          {},
-      async setTitle()              {},
-      async setBadgeBackgroundColor() {},
+      async setBadgeText(o)         { calls.badgeText.push(o); },
+      async setTitle(o)             { calls.badgeTitle.push(o); },
+      async setBadgeBackgroundColor(o) { calls.badgeColor.push(o); },
       async setBadgeTextColor()     {},
     },
     sidePanel: { async setPanelBehavior() {} },
@@ -225,10 +270,10 @@ export function installChrome({ liveTabs = [] } = {}) {
       async executeScript(opts) { calls.executeScript.push(opts); return []; },
     },
     history: {
-      async search() { return []; },
+      async search() { return seeds.history.map(x => ({ ...x })); },
       async deleteUrl(o) { calls.historyDelete.push(o); },
     },
-    bookmarks: { async search() { return []; } },
+    bookmarks: { async search() { return seeds.bookmarks.map(x => ({ ...x })); } },
   };
 
   globalThis.chrome = chrome;
@@ -241,7 +286,15 @@ export function installChrome({ liveTabs = [] } = {}) {
     sessionSets,
     calls,
     openTabs,
+    winState,
+    seeds,
     // Helpers for tests:
+    // Simulate the user closing a window: drop its state and tabs, fire onRemoved.
+    async closeWindow(id) {
+      winState.delete(id);
+      for (const [tid, t] of [...openTabs]) if (t.windowId === id) openTabs.delete(tid);
+      for (const cb of listeners.windowsOnRemoved) await cb(id);
+    },
     addOpenTab(tab) { const t = { windowId: 1, ...tab }; openTabs.set(t.id, t); return t; },
   };
 }
@@ -298,6 +351,8 @@ export async function fire(mock, event, ...args) {
   const map = {
     onCreated: 'tabsOnCreated', onUpdated: 'tabsOnUpdated', onRemoved: 'tabsOnRemoved',
     onMoved: 'tabsOnMoved', onAttached: 'tabsOnAttached', onActivated: 'tabsOnActivated',
+    onFocusChanged: 'windowsOnFocusChanged', windowRemoved: 'windowsOnRemoved',
+    command: 'command', onStartup: 'onStartup', onInstalled: 'onInstalled',
   };
   const key = map[event];
   if (!key) throw new Error(`Unknown event ${event}`);
