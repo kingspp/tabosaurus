@@ -24,7 +24,7 @@ Most architecture facts deliberately live in `README.md` / `AGENTS.md` instead o
 
 ## Suggested `reference` memories
 
-- **Design rationale and locked decisions live in `tab-manager-design-brief.md`** (repo root). Engineering map is `tabosaurus/README.md`; agent orientation is `tabosaurus/AGENTS.md`.
+- **Design rationale and locked decisions live in `tab-manager-design-brief.md`** (repo root). Engineering map is `tabosaurus/docs/architecture.md`; agent orientation is `tabosaurus/AGENTS.md`.
   - *How to apply:* consult the brief before changing product behavior (goals, non-goals, resolved decisions like Inbox-first routing and "Chrome handles suspension").
 
 ## Suggested `user` memory (confirm before saving)

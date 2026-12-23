@@ -13,8 +13,8 @@
 | Action | How |
 |---|---|
 | Open sidebar | Click the Tabosaurus toolbar icon |
-| Spotlight search | **Ctrl+Shift+K** (or click ⌕ in sidebar) |
-| Open dashboard | **Ctrl+Shift+D** (or click Dashboard in sidebar) |
+| Spotlight search | **Ctrl+Shift+K**, **⌘⇧K** on Mac (or click ⌕ in sidebar) |
+| Open dashboard | **Alt+Shift+D** (or click Dashboard in sidebar) |
 | New project | Click **+** in sidebar |
 | Move tabs to a project | Dashboard → select rows → Move to project |
 | Merge windows into one | Dashboard → select tabs from 2+ windows → Merge windows |
@@ -27,5 +27,7 @@
 - `sidePanel` — the always-on sidebar
 - `commands` — keyboard shortcuts
 - `windows` — window management for side-by-side and layout restore
+- `history`, `bookmarks` — Spotlight searches your history and bookmarks
+- `scripting`, `activeTab`, all-sites access — show Spotlight and the project pill on the page you're on
 
 No data ever leaves your machine.
