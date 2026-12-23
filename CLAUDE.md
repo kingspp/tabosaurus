@@ -4,7 +4,7 @@ Project-specific guidance for Claude working in this repo. Read [`AGENTS.md`](AG
 
 ## What this is
 
-**Tabosaurus** — a local-only, dependency-free Manifest V3 Chrome extension that actively manages tabs around **Projects**. The shipping code is this `tabosaurus/` folder. Product rationale: `../tab-manager-design-brief.md`. Architecture: [`README.md`](README.md).
+**Tabosaurus** — a local-only, dependency-free Manifest V3 Chrome extension that actively manages tabs around **Projects**. The shipping code is this `tabosaurus/` folder. Product rationale: `../tab-manager-design-brief.md`. Architecture: [`docs/architecture.md`](docs/architecture.md) (`README.md` is the user-facing launch page).
 
 ## Build / run / test
 

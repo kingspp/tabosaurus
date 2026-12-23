@@ -4,7 +4,7 @@ This file is for any agent (Opus, Sonnet, Haiku, or other) picking up work on th
 
 ## What this project is
 
-**Tabosaurus** — a local-only Manifest V3 Chrome extension that actively manages open tabs around the concept of a **Project**. It is NOT a bookmark/session-archive tool. Full design rationale: `tab-manager-design-brief.md`. Engineering map: `README.md`.
+**Tabosaurus** — a local-only Manifest V3 Chrome extension that actively manages open tabs around the concept of a **Project**. It is NOT a bookmark/session-archive tool. Full design rationale: `tab-manager-design-brief.md`. Engineering map: [`docs/architecture.md`](docs/architecture.md) (plus `docs/message-api.md`, `docs/settings.md`, `docs/sensitive-tabs.md`). `README.md` is the user-facing launch page.
 
 The real, active codebase is this **`tabosaurus/`** folder, which is the git repository root. (The project was formerly named **`yatm`** — "yet another tab manager" — so you'll still see that name in older git history and in `.history/`. It has been fully renamed to Tabosaurus, including the `chrome.storage` key.)
 
@@ -14,7 +14,7 @@ The real, active codebase is this **`tabosaurus/`** folder, which is the git rep
 - The three UI folders (`sidebar/`, `dashboard/`, `spotlight/`) are **thin clients**. They `getState`, render, listen for `chrome.storage.onChanged`, and send messages. They never write storage directly.
 - The defining feature is the **history-vs-saved differentiator** in `background.js`: a closed Inbox tab is discarded as transient history unless the user signalled intent (filed into a project / pinned) or keeps reopening it (frequency ≥ `keepThreshold`, default 3). Don't regress this — `tests/lifecycle.test.js` guards it.
 - Users own their data via **Export/Import JSON** (`exportData` / `importData` handlers, surfaced in the dashboard Settings → "Backup & Restore"). Import offers **replace** or **merge**. There is intentionally **no** automatic cross-version data migration — JSON backup is the supported path.
-- **Merge windows** (`mergeWindows`, dashboard bulk bar) consolidates the windows spanned by the multi-selected tabs into one via `chrome.tabs.move`. It's selection-scoped and explicit — windows are layout, so the manager never reorganizes them on its own. Exception: with the opt-in `sensitiveWindow` setting, sensitive tabs are moved into a dedicated window and normal tabs that load a page there are moved back out; see README → Sensitive tabs and Share mode.
+- **Merge windows** (`mergeWindows`, dashboard bulk bar) consolidates the windows spanned by the multi-selected tabs into one via `chrome.tabs.move`. It's selection-scoped and explicit — windows are layout, so the manager never reorganizes them on its own. Exception: with the opt-in `sensitiveWindow` setting, sensitive tabs are moved into a dedicated window and normal tabs that load a page there are moved back out; see `docs/sensitive-tabs.md`.
 
 ## Setup, run, test
 
