@@ -36,10 +36,15 @@ Review the Inbox, multi-select to move or close tabs, merge duplicates (includin
 - **Park a project:** close only that project's tabs, keeping its window layout.
 - **Close everything safely:** snapshot every window, close all tabs, and reopen them intact later.
 - Restores are light on memory: background tabs stay unloaded until you click them.
-- Stats show how many duplicates you've merged and how much load time restores saved.
 - **Backup & restore:** export everything to JSON, then import it to replace or merge.
 
 ![Dashboard design](docs/images/design-dashboard.png)
+
+### Stats: see what it saves you
+
+The Stats page compares how many tabs you'd have open without Tabosaurus with how many are actually open. It also estimates the memory that frees (about 80 MB per closed tab), how many duplicates have been merged, tabs added per day, week, or month, and how much load time restores saved.
+
+![Stats page from real use: 1014 tabs tracked, 18 actually open, about 77.8 GB freed, 3420 duplicates merged](docs/images/stats.png)
 
 ### Share your screen without the scramble
 
