@@ -123,4 +123,63 @@
   } catch {}
 
   load();
+
+  // ── Sensitive-tab favicon marker ───────────────────────────────────────────
+  // Background tells us (getTabMarker / tabosaurusMarker push) whether this tab
+  // is sensitive. If so, swap the site's favicon for a red square and keep it
+  // that way. No storage.local listener — messages only (see top-of-file note).
+  const MARK_HREF = 'data:image/svg+xml,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">' +
+    '<rect width="32" height="32" rx="6" fill="#E24B4A"/></svg>');
+  let markLink = null, markObs = null, stash = [];
+
+  // Remove site icons (stash them), make sure ours is present. Our own edits
+  // happen while the observer is disconnected, so they can't re-trigger it.
+  function assertMarker() {
+    const head = document.head;
+    if (!markLink || !head) return;
+    markObs.disconnect();
+    // Keep only the latest site icons: sites that refresh their favicon on a
+    // timer (unread counts) would otherwise grow the stash without bound.
+    const removed = [];
+    for (const l of head.querySelectorAll('link[rel~="icon"]')) {
+      if (l !== markLink) { removed.push(l); l.remove(); }
+    }
+    if (removed.length) stash = removed;
+    if (markLink.getAttribute('href') !== MARK_HREF) markLink.setAttribute('href', MARK_HREF);
+    if (markLink.parentNode !== head) head.appendChild(markLink);
+    markObs.observe(head, { childList: true, subtree: true, attributes: true, attributeFilter: ['rel', 'href'] });
+  }
+
+  function setMarker(on) {
+    if (!document.head) return; // shortcut: no <head> yet (rare at document_idle); next push retries
+    if (on) {
+      if (markLink) return; // idempotent
+      markLink = document.createElement('link');
+      markLink.rel = 'icon';
+      markObs = new MutationObserver(assertMarker);
+      assertMarker();
+    } else {
+      if (!markLink) return;
+      markObs.disconnect();
+      markObs = null;
+      markLink.remove();
+      markLink = null;
+      for (const l of stash) if (!l.isConnected) document.head.appendChild(l);
+      stash = [];
+    }
+  }
+
+  try {
+    chrome.runtime.onMessage.addListener((msg) => {
+      if (msg?.type === 'tabosaurusMarker') setMarker(!!msg.sensitive);
+    });
+  } catch {}
+
+  try {
+    chrome.runtime.sendMessage({ type: 'getTabMarker' }, (res) => {
+      if (chrome.runtime?.lastError) return; // worker asleep / extension reloaded
+      if (res?.ok) setMarker(!!res.sensitive);
+    });
+  } catch {}
 })();

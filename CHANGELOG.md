@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.15
+
+- New: Sensitive tabs. A Project ("Mark as sensitive" in the sidebar or
+  dashboard Project menu) or a URL pattern (Settings → Privacy and sharing →
+  "Sensitive URLs", or Spotlight "Mark this site sensitive") makes tabs
+  sensitive. They show a red favicon marker (`sensitiveMarkers`, on).
+- New: Opt-in "Sensitive window" setting (`sensitiveWindow`, off). Sensitive
+  tabs move, without reloading, into one dedicated window. Normal tabs that
+  load a page there move back to the last-used other window.
+- New: Share mode (Spotlight "Start Share mode", or a "Toggle Share mode"
+  shortcut set at chrome://extensions/shortcuts). Puts a curtain tab in front
+  of the sensitive window and minimizes it, keeps it minimized if refocused,
+  shows a LIVE badge, and hides sensitive Projects/tabs from Spotlight,
+  sidebar, dashboard, history and bookmark search.
+- Change: Merge windows never merges into the sensitive window; sensitive tabs
+  stay in it.
+
 ## 0.3.14
 
 - Fix: Stats "Load time saved" list showed `~null` (and full-width bars) for

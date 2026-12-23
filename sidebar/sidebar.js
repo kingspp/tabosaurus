@@ -104,6 +104,7 @@ function buildList() {
   for (const projId of state.projectOrder) {
     const proj = state.projects[projId];
     if (!proj) continue;
+    if (state.shareMode?.on && proj.sensitive) continue;
     const tabs = tabsOf(projId);
     const liveN = tabs.filter(t => t.liveTabId !== null).length;
     const isActive  = projId === detailProjectId && view === 'detail';
@@ -113,6 +114,7 @@ function buildList() {
     const item = el('div', { class: `project-item${isActive ? ' active' : ''}${isCurrent ? ' current' : ''}` }, [
       el('span', { class: 'proj-dot', style: `background:${proj.color}` }),
       el('span', { class: 'proj-name' }, proj.name),
+      proj.sensitive ? el('span', { title: 'Sensitive' }, '🔒') : null,
       tabs.length > 0 ? badge(projId === 'inbox', tabs.length, liveN) : null,
     ].filter(Boolean));
 
@@ -153,7 +155,8 @@ function badge(isInbox, total, liveCount) {
 
 function buildDetail(projId) {
   const proj = state.projects[projId];
-  if (!proj) { view = 'list'; return buildList(); }
+  // Share mode: never render a sensitive project's name, even if its detail was open.
+  if (!proj || (state.shareMode?.on && proj.sensitive)) { view = 'list'; return buildList(); }
 
   const tabs  = tabsOf(projId);
   const liveN = tabs.filter(t => t.liveTabId !== null).length;
@@ -331,6 +334,10 @@ function showProjectCtx(e, projId) {
     items.push({ label: '✏ Rename', action: () => renameProject(projId) });
     items.push({ label: '🎨 Change color', action: () => recolorProject(projId) });
     items.push({ label: '📦 Park', action: () => parkProject(projId) });
+    items.push({
+      label: proj.sensitive ? '🔓 Unmark sensitive' : '🔒 Mark as sensitive',
+      action: () => chrome.runtime.sendMessage({ type: 'setProjectSensitive', projectId: projId, sensitive: !proj.sensitive }),
+    });
     items.push('divider');
     items.push({ label: '🗑 Delete project', action: () => deleteProject(projId), danger: true });
   } else {
@@ -413,7 +420,8 @@ async function parkProject(projId) {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function tabsOf(projId) {
-  return Object.values(state.tabs).filter(t => t.projectId === projId);
+  const hide = state.shareMode?.on === true;
+  return Object.values(state.tabs).filter(t => t.projectId === projId && !(hide && t.sensitive));
 }
 
 function shortUrl(url) {

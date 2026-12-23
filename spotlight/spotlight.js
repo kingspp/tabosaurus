@@ -20,7 +20,12 @@ const COMMANDS = [
   { glyph: '▦',  label: 'Open dashboard',            kbd: '⌥⇧D',  action: 'openDashboard'  },
   { glyph: '⧉',  label: 'Merge duplicate tabs',      kbd: '',      action: 'mergeDuplicates' },
   { glyph: '⏻',  label: 'Close everything safely',  kbd: '',      action: 'closeSafely'    },
+  { glyph: '🔒', label: 'Mark this site sensitive',  kbd: '',      action: 'toggleSensitiveSite' },
+  { glyph: '◉',  label: 'Start Share mode',          kbd: '',      action: 'toggleShareMode'     },
 ];
+// Share-mode label depends on live state, so resolve it at render time.
+const shareLabel = c => c.action === 'toggleShareMode' && tabosaurusState?.shareMode?.on
+  ? { ...c, label: 'Stop Share mode' } : c;
 
 // ─── Theme ────────────────────────────────────────────────────────────────────
 
@@ -184,7 +189,8 @@ function getNotificationTabs() {
   if (query.trim()) return [];
   if (!tabosaurusState?.tabs) return [];
   return Object.values(tabosaurusState.tabs)
-    .filter(t => t.liveTabId !== null && ((t.unreadCount || 0) > 0 || t.audible))
+    .filter(t => t.liveTabId !== null && ((t.unreadCount || 0) > 0 || t.audible) &&
+        !(tabosaurusState.shareMode?.on && t.sensitive))
     .sort((a, b) => (b.unreadCount || 0) - (a.unreadCount || 0))
     .slice(0, 8);
 }
@@ -212,7 +218,7 @@ function renderNotificationResults(tabs) {
     const body = document.createElement('div');
     body.className = 'tab-body';
     body.innerHTML = `
-      <div class="tab-title-text">${esc(tab.title || tab.url || '(no title)')}</div>
+      <div class="tab-title-text">${tab.sensitive ? '🔒 ' : ''}${esc(tab.title || tab.url || '(no title)')}</div>
       <div class="tab-url-text">${esc(shortUrl(tab.url))}</div>`;
     const meta = document.createElement('div');
     meta.className = 'tab-meta';
@@ -250,7 +256,7 @@ function renderPinnedResults(tabs) {
     const body = document.createElement('div');
     body.className = 'tab-body';
     body.innerHTML = `
-      <div class="tab-title-text">${esc(tab.title || tab.url || '(no title)')}</div>
+      <div class="tab-title-text">${tab.sensitive ? '🔒 ' : ''}${esc(tab.title || tab.url || '(no title)')}</div>
       <div class="tab-url-text">${esc(shortUrl(tab.url))}</div>`;
     const meta = document.createElement('div');
     meta.className = 'tab-meta';
@@ -295,7 +301,7 @@ function renderTabResults(tabs) {
       const body = document.createElement('div');
       body.className = 'tab-body';
       body.innerHTML = `
-        <div class="tab-title-text">${esc(tab.title || tab.url || '(no title)')}</div>
+        <div class="tab-title-text">${tab.sensitive ? '🔒 ' : ''}${esc(tab.title || tab.url || '(no title)')}</div>
         <div class="tab-url-text">${esc(shortUrl(tab.url))}</div>`;
       const meta = document.createElement('div');
       meta.className = 'tab-meta';
@@ -335,7 +341,8 @@ function renderTabResults(tabs) {
 async function fetchAndRenderHistory(q, tabUrls) {
   let items = [];
   try {
-    const raw = await chrome.history.search({ text: q, maxResults: 8, startTime: 0 });
+    const resp = await chrome.runtime.sendMessage({ type: 'searchHistory', query: q, maxResults: 8 });
+    const raw = resp?.results || [];
     if (query.trim() !== q) return; // stale
     const ql = q.toLowerCase();
     const seenUrl   = new Set();
@@ -483,7 +490,7 @@ function updateResults() {
   if (cmdMode) {
     document.getElementById('tabs-list').innerHTML = ''; // stale tab rows are hidden but still .nav-row
     const cmdQuery = trimmed.slice(1).trim().toLowerCase();
-    const cmdResults = COMMANDS.filter(c =>
+    const cmdResults = COMMANDS.map(shareLabel).filter(c =>
       (c.action !== 'sideBySide' || sxsEnabled) &&
       (!cmdQuery || c.label.toLowerCase().includes(cmdQuery))
     );
@@ -506,7 +513,7 @@ function updateResults() {
   const pinnedTabs = trimmed ? [] : getPinnedTabs();
   const pinnedIds = new Set(pinnedTabs.map(t => t.id));
   const tabResults = getTabResults().filter(t => !notifIds.has(t.id) && !pinnedIds.has(t.id));
-  const cmdResults = COMMANDS.filter(c =>
+  const cmdResults = COMMANDS.map(shareLabel).filter(c =>
     (c.action !== 'sideBySide' || sxsEnabled) &&
     (!trimmed || c.label.toLowerCase().includes(trimmed.toLowerCase()))
   );
@@ -594,8 +601,15 @@ function activateRow(row) {
 
 // ─── Actions ──────────────────────────────────────────────────────────────────
 
+// Brief inline feedback in the footer count, then close.
+function flash(msg) {
+  document.getElementById('result-count').textContent = msg;
+  setTimeout(() => window.close(), 700);
+}
+
 async function jumpToTab(tabEntryId) {
-  await chrome.runtime.sendMessage({ type: 'focusTab', tabEntryId });
+  const r = await chrome.runtime.sendMessage({ type: 'focusTab', tabEntryId });
+  if (r?.error === 'hidden-while-sharing') return flash('Hidden while sharing');
   window.close();
 }
 
@@ -654,6 +668,17 @@ async function runCommand(action) {
       alert('Side by side is only available on regular web pages.');
       break;
     }
+    case 'toggleSensitiveSite': {
+      const url = tabosaurusState?.tabs?.[currentTabEntryId]?.url;
+      if (!url) { document.getElementById('result-count').textContent = 'Not available on this page'; break; }
+      const r = await chrome.runtime.sendMessage({ type: 'toggleSensitiveSite', url });
+      flash(r?.ok ? (r.added ? 'Marked sensitive' : 'Unmarked') : 'Not available on this page');
+      break;
+    }
+    case 'toggleShareMode':
+      await chrome.runtime.sendMessage({ type: 'setShareMode', on: !tabosaurusState?.shareMode?.on });
+      window.close();
+      break;
     default: break;
   }
 }
@@ -694,6 +719,7 @@ function renderProjectPicker() {
   const projs = (tabosaurusState?.projectOrder || [])
     .map(id => tabosaurusState.projects[id])
     .filter(Boolean)
+    .filter(p => !(tabosaurusState.shareMode?.on && p.sensitive))
     .filter(p => !q || p.name.toLowerCase().includes(q));
   document.getElementById('tabs-label').textContent = 'Switch to project';
   document.getElementById('result-count').textContent = projs.length + ' projects';

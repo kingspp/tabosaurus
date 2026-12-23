@@ -8,9 +8,19 @@
 (function (root) {
   root.TABOSAURUS_CHANGELOG = [
     {
-      version: '0.3.14',
+      version: '0.3.15',
       date: 'Dec 2026',
       tag: 'Latest',
+      items: [
+        'Mark a Project or a website as sensitive. Its tabs get a red icon so you can spot them at a glance.',
+        'New "Sensitive window" setting (Privacy and sharing) keeps sensitive tabs in their own window. Normal pages you open there move back to your other window.',
+        'Share mode hides the sensitive window and its tabs while you present. Start it from Spotlight or set a shortcut in Chrome\'s extension shortcuts.',
+        'Merge windows leaves sensitive tabs in their own window.',
+      ],
+    },
+    {
+      version: '0.3.14',
+      date: 'Dec 2026',
       items: [
         'Fixed "Load time saved" on the Stats page showing "~null" for tabs that loaded slower on restore; those tabs are now left out of the list',
       ],

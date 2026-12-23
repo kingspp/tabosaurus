@@ -56,6 +56,8 @@ export function state(over = {}) {
     stats: over.stats || { totalMerged: 0, mergeEvents: [] },
     urlStats: over.urlStats || {},
     migratedHistorySplit: over.migratedHistorySplit ?? true,
+    ...(over.sensitiveWindowId !== undefined ? { sensitiveWindowId: over.sensitiveWindowId } : {}),
+    ...(over.shareMode ? { shareMode: { on: false, curtainTabId: null, prevActiveTabId: null, ...over.shareMode } } : {}),
   };
 }
 

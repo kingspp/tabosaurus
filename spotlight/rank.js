@@ -28,9 +28,12 @@
     return (b.lastActiveAt ?? b.addedAt) - (a.lastActiveAt ?? a.addedAt);
   }
 
+  // Share mode hides sensitive tabs from every Spotlight list.
+  const hiddenWhileSharing = (state, t) => !!(state.shareMode && state.shareMode.on && t.sensitive);
+
   function getPinnedTabs(state) {
     if (!state || !state.tabs) return [];
-    return Object.values(state.tabs).filter(t => t.pinned).sort(byLiveThenRecent);
+    return Object.values(state.tabs).filter(t => t.pinned && !hiddenWhileSharing(state, t)).sort(byLiveThenRecent);
   }
 
   // The per-keystroke hot path. Returns the tab entries to show for `rawQuery`.
@@ -49,7 +52,7 @@
   // asked to see first.
   function getTabResults(state, rawQuery, currentProjectId, currentTabEntryId) {
     if (!state || !state.tabs) return [];
-    const tabs = Object.values(state.tabs);
+    const tabs = Object.values(state.tabs).filter(t => !hiddenWhileSharing(state, t));
     const q = String(rawQuery || '').trim().toLowerCase();
     const pinnedIds = new Set(getPinnedTabs(state).map(t => t.id));
     const nonPinned = tabs.filter(t => !pinnedIds.has(t.id));

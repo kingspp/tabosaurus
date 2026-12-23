@@ -217,3 +217,29 @@ test('empty query excludes the current tab; a search still finds it', () => {
   assert.deepEqual(Rank.getTabResults(s, '', null, 'cur').map(t => t.id), ['other']);
   assert.deepEqual(Rank.getTabResults(s, 'current', null, 'cur').map(t => t.id), ['cur']);
 });
+
+test('share mode on: sensitive tabs are hidden from pinned, recent and search', () => {
+  const tabs = [
+    entry({ id: 'sec', title: 'Secret bank', sensitive: true, pinned: true,  liveTabId: 1 }),
+    entry({ id: 'sec2', title: 'Secret mail', sensitive: true, liveTabId: 2 }),
+    entry({ id: 'ok', title: 'Secret recipes', liveTabId: 3 }),
+  ];
+  const s = makeState({ tabs });
+  s.shareMode = { on: true };
+  assert.deepEqual(Rank.getPinnedTabs(s).map(t => t.id), []);
+  assert.deepEqual(Rank.getTabResults(s, '').map(t => t.id), ['ok']);
+  assert.deepEqual(Rank.getTabResults(s, 'secret').map(t => t.id), ['ok']);
+});
+
+test('share mode off or absent: sensitive tabs still shown', () => {
+  const tabs = [
+    entry({ id: 'sec', title: 'Secret bank', sensitive: true, pinned: true, liveTabId: 1 }),
+    entry({ id: 'sec2', title: 'Secret mail', sensitive: true, liveTabId: 2 }),
+  ];
+  for (const sm of [undefined, { on: false }]) {
+    const s = makeState({ tabs });
+    if (sm) s.shareMode = sm;
+    assert.deepEqual(Rank.getPinnedTabs(s).map(t => t.id), ['sec']);
+    assert.deepEqual(Rank.getTabResults(s, 'secret').map(t => t.id), ['sec2']);
+  }
+});
