@@ -8,9 +8,16 @@
 (function (root) {
   root.TABOSAURUS_CHANGELOG = [
     {
-      version: '0.3.13',
+      version: '0.3.14',
       date: 'Dec 2026',
       tag: 'Latest',
+      items: [
+        'Fixed "Load time saved" on the Stats page showing "~null" for tabs that loaded slower on restore; those tabs are now left out of the list',
+      ],
+    },
+    {
+      version: '0.3.13',
+      date: 'Dec 2026',
       items: [
         '"Close on merge" patterns now also close blank New Tab pages (add ^chrome://newtab) and other chrome:// pages, except the tab you\'re looking at',
       ],

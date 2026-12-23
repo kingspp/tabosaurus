@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.14
+
+- Fix: Stats "Load time saved" list showed `~null` (and full-width bars) for
+  tabs whose restore load was slower than their first load. Those tabs are now
+  left out of the list.
+
 ## 0.3.13
 
 - New: "Close on merge (URL patterns)" now also matches tabs Tabosaurus

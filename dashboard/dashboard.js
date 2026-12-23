@@ -1096,6 +1096,7 @@ function renderStatsView(showRefreshBtn = false) {
       const savedPer = Math.max(0, t.firstLoadMs - t.restoreLoadMs);
       return { ...t, savedPer, totalSaved: savedPer * t.restoreCount };
     })
+    .filter(t => t.totalSaved > 0) // restore slower than first load saves nothing; fmtTimeSaved(0) is null
     .sort((a, b) => b.totalSaved - a.totalSaved)
     .slice(0, 8);
 
