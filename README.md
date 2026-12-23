@@ -21,13 +21,11 @@ Press **Ctrl+Shift+K** (**⌘⇧K** on Mac) on any page. One search covers open 
 
 ![Spotlight design](docs/images/design-spotlight.png)
 
-### A rail for every project
+### The sidebar: your projects beside every page
 
-An always-on side panel lists your Projects, each named and colored. New tabs go to the active project, and a tab opened from a link joins its opener's project. Click a project to get a popover of its tabs for a quick jump or close.
+Open Chrome's side panel and pick Tabosaurus to keep a project list beside every page. Projects are named and colored, and a "Working in" banner shows where new tabs land. New tabs go to the active project, and a tab opened from a link joins its opener's project. Click a project to see its tabs, jump to or close one, open them all, or open them side by side. Right-click a project to rename, recolor, park, delete, or mark it sensitive.
 
-![Project rail, in dark and light themes](docs/images/design-rail.png)
-
-![Project popover](docs/images/design-popover.png)
+![Sidebar design, in dark and light themes](docs/images/design-rail.png)
 
 ### The dashboard: cleanup at scale
 
@@ -48,17 +46,15 @@ The Stats page compares how many tabs you'd have open without Tabosaurus with ho
 
 ### Share your screen without the scramble
 
-Mark a Project or a site as sensitive and its tabs get a red favicon. Turn on the optional Sensitive window to keep them in their own window. Before a call, start **Share mode**: that window is minimized behind a curtain tab, a LIVE badge shows, and sensitive tabs disappear from Spotlight, the sidebar, the dashboard, and history and bookmark search.
+Mark a Project or a site as sensitive and its tabs get a red favicon. Turn on the optional Sensitive window to keep them in their own window. Before a call, start **Share mode**: that window is minimized behind a curtain tab, the toolbar icon shows a LIVE badge, and sensitive tabs disappear from Spotlight, the sidebar, the dashboard, and history and bookmark search.
 
 ![Share mode](docs/images/landing-share.png)
 
-### Every behavior is a toggle
-
-The defaults are opinionated, and nearly every one can be turned off. See the [settings reference](docs/settings.md).
-
-![Settings design](docs/images/design-settings.png)
+### And the small things
 
 ![More features](docs/images/landing-more.png)
+
+The defaults are opinionated, and most of them are toggles in Settings. See the [settings reference](docs/settings.md).
 
 ## Install
 
@@ -67,7 +63,7 @@ Tabosaurus isn't on the Chrome Web Store yet. To load it from source:
 1. Download or clone this repository.
 2. Open `chrome://extensions` and turn on **Developer mode** (top right).
 3. Click **Load unpacked** and select the repository folder.
-4. Pin Tabosaurus to the toolbar (puzzle icon → pin), then click it to open the sidebar.
+4. Pin Tabosaurus to the toolbar (puzzle icon → pin). Clicking the icon opens the dashboard. For the sidebar, open Chrome's side panel and choose Tabosaurus.
 
 More detail: [`INSTALL.md`](INSTALL.md).
 
@@ -86,7 +82,7 @@ Change any of these at `chrome://extensions/shortcuts`.
 
 Tab URLs, titles, and content never leave your machine. Everything is stored in `chrome.storage.local`. There's no server, no account, no cloud sync, and no analytics.
 
-Tabosaurus asks for these permissions: `tabs` and `windows` (read and arrange tabs), `storage` (local state), `sidePanel` (the rail), `commands` (shortcuts), `history` and `bookmarks` (Spotlight search), and `scripting`, `activeTab`, and access to all sites (to show Spotlight and the project pill on the page you're on).
+Tabosaurus asks for these permissions: `tabs` and `windows` (read and arrange tabs), `storage` (local state), `sidePanel` (the sidebar), `commands` (shortcuts), `history` and `bookmarks` (Spotlight search), and `scripting`, `activeTab`, and access to all sites (to show Spotlight and the project pill on the page you're on).
 
 ## Documentation
 

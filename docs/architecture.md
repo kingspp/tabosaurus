@@ -29,8 +29,8 @@ Tabosaurus is a service worker that owns all state, plus three thin UI surfaces 
             ┌──────────────────────────┼──────────────────────────┐
             ▼                          ▼                          ▼
      sidebar/  (side panel)    dashboard/  (full page)     spotlight/  (command palette)
-     slim project rail +       heavy management: bulk      global hotkey finder over
-     per-project tab popover   move/close, stats,          open + saved tabs, history,
+     project list +            heavy management: bulk      global hotkey finder over
+     per-project tab view      move/close, stats,          open + saved tabs, history,
                                layouts, settings           and bookmarks
 ```
 
@@ -49,7 +49,7 @@ The service worker is the **only** component that mutates state. Everything else
 
 | Surface | Files | Role |
 |---|---|---|
-| **Sidebar** | `sidebar/sidebar.{html,css,js}` | Always-on `chrome.sidePanel`. Slim rail of projects; clicking a project opens a popover of its tabs for quick jump/close. |
+| **Sidebar** | `sidebar/sidebar.{html,css,js}` | `chrome.sidePanel` (opened from Chrome's side panel menu; the toolbar icon opens the dashboard instead). Lists projects under a "Working in" banner; clicking a project swaps the panel to that project's tab list (jump, close, open all, side by side). Right-click a project for rename / recolor / park / sensitive / delete. |
 | **Dashboard** | `dashboard/dashboard.{html,css,js}` | Full-page surface for heavy lifting: multi-select bulk move/close, dedupe, Inbox review, plus Stats, Layouts, and Settings views. |
 | **Spotlight** | `spotlight/spotlight.{html,css,js}` + `spotlight/overlay.js` | Global command palette (Ctrl+Shift+K). Fuzzy search over open + saved tabs, plus Chrome history and bookmarks. `overlay.js` is injected into the active tab as a frameless overlay; `spotlight.html` is the full-page fallback for restricted pages (chrome://, web store, etc.). |
 

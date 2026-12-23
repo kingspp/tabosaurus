@@ -23,7 +23,7 @@ Every entry is `chrome.runtime.sendMessage({ type, ...args })` → `{ ok, ... }`
 | `closeSafely` | — | Snapshot every project's window layout, then close all tabs — reopen later intact. |
 | `parkProject` | `projectId` | Snapshot and close just one project's live tabs (entries kept); `restoreProject` reopens them. |
 | `updateSettings` | `settings` | Merge into `state.settings`. |
-| `setViewedProject` | `projectId` | Track which project the rail is viewing. |
+| `setViewedProject` | `projectId` | Set the active project (the sidebar's "Working in" project, where new tabs land). |
 | `setProjectSensitive` | `projectId, sensitive` | Mark/unmark a Project as sensitive; recomputes every entry's `sensitive` flag and routes tabs if the sensitive window is on. |
 | `toggleSensitiveSite` | `url` | Add or remove `^https?://<host>/` in `sensitiveUrls`. Returns `{ added, pattern }`. |
 | `setShareMode` | `on` | Enter/exit Share mode: curtain tab + minimize the sensitive window, LIVE badge, UIs hide sensitive entries. |

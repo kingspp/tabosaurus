@@ -12,9 +12,9 @@
 
 | Action | How |
 |---|---|
-| Open sidebar | Click the Tabosaurus toolbar icon |
+| Open sidebar | Chrome's side panel button → Tabosaurus |
 | Spotlight search | **Ctrl+Shift+K**, **⌘⇧K** on Mac (or click ⌕ in sidebar) |
-| Open dashboard | **Alt+Shift+D** (or click Dashboard in sidebar) |
+| Open dashboard | Click the Tabosaurus toolbar icon, **Alt+Shift+D**, or Dashboard in the sidebar |
 | New project | Click **+** in sidebar |
 | Move tabs to a project | Dashboard → select rows → Move to project |
 | Merge windows into one | Dashboard → select tabs from 2+ windows → Merge windows |
