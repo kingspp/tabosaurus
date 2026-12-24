@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.18
+
+- New: Spotlight `/order` command. Shows open tabs as a color herd and reorders
+  each window's tabs by site color, then hostname, with a shuffle animation.
+  Pinned tabs stay first; tabs never change windows. Backed by the new
+  `orderTabs` message.
+- Style: Spotlight search and command icons use the accent color; the
+  sensitive-site command uses a new glyph.
+
 ## 0.3.17
 
 - New: Spotlight's "Merge duplicates" command opens a `/merge` view instead of

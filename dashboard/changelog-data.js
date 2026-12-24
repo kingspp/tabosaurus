@@ -8,9 +8,17 @@
 (function (root) {
   root.TABOSAURUS_CHANGELOG = [
     {
-      version: '0.3.17',
+      version: '0.3.18',
       date: 'Dec 2026',
       tag: 'Latest',
+      items: [
+        'New Spotlight command, "Order tabs". It shows your open tabs as a color grid and sorts each window\'s tabs by site color, then by hostname. Pinned tabs stay first, and tabs never move to another window. Press Enter or "Run /order" to sort.',
+        'Spotlight search and command icons now use the accent color, and the sensitive-site command has a new icon.',
+      ],
+    },
+    {
+      version: '0.3.17',
+      date: 'Dec 2026',
       items: [
         'Merge duplicates in Spotlight now opens a /merge view. It shows your open tabs, lists your "Close on merge" patterns with how many tabs each one matches, and runs the merge from there. Type a pattern and press Enter to save it; press Enter on an empty line to run the merge.',
       ],
