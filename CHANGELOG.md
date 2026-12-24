@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.16
+
+- Fix: Spotlight arrow keys now work when a page modal, like a Jira ticket, is
+  open. Spotlight traps keys in the window capture phase and keeps focus in its
+  input, so the page no longer receives navigation keys while Spotlight is open.
+
 ## 0.3.15
 
 - New: Sensitive tabs. A Project ("Mark as sensitive" in the sidebar or

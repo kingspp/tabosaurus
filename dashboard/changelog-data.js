@@ -8,9 +8,16 @@
 (function (root) {
   root.TABOSAURUS_CHANGELOG = [
     {
-      version: '0.3.15',
+      version: '0.3.16',
       date: 'Dec 2026',
       tag: 'Latest',
+      items: [
+        'Fixed Spotlight arrow keys not working when a page modal, like a Jira ticket, is open. Keys now navigate Spotlight instead of the page behind it.',
+      ],
+    },
+    {
+      version: '0.3.15',
+      date: 'Dec 2026',
       items: [
         'Mark a Project or a website as sensitive. Its tabs get a red icon so you can spot them at a glance.',
         'New "Sensitive window" setting (Privacy and sharing) keeps sensitive tabs in their own window. Normal pages you open there move back to your other window.',
