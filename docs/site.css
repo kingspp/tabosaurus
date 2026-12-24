@@ -299,3 +299,14 @@ details[open] summary::before { transform: rotate(90deg); }
   .js .reveal { opacity: 1; transform: none; }
 }
 @media (hover: none) { .no-touch { display: none; } }
+
+/* /search + /stat inside the shared demo frame */
+.frame-body { padding: 16px; }
+.frame .order { grid-template-columns: minmax(0, 1fr); gap: 26px; }
+.frame .lane:not(:last-child)::after { content: "↓"; right: auto; left: 50%; top: auto; bottom: -24px; }
+.frame .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 16px; margin: 0; }
+.frame .stat { padding: 14px; }
+.frame .stat-n { font-size: clamp(1.15rem, 2.4vw, 1.5rem); }
+.frame .stat-l { font-size: 11px; }
+.frame .shot { border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; display: block; }
+@media (max-width: 520px) { .frame .stats { grid-template-columns: minmax(0, 1fr); } }

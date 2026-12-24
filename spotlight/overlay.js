@@ -289,6 +289,26 @@
       font: 500 13px var(--mono); color: var(--accent);
       white-space: nowrap; flex: none;
     }
+
+    /* /merge view */
+    .merge-head { display: flex; align-items: center; gap: 10px; padding: 12px 17px 0; }
+    .cmd-pill { font: 600 12px var(--mono); color: var(--accent); background: var(--accent-bg); padding: 3px 9px; border-radius: 6px; }
+    .herd { display: grid; grid-template-columns: repeat(auto-fill, minmax(12px, 1fr)); gap: 4px; padding: 14px 17px; max-height: 170px; overflow: hidden; }
+    .herd i { aspect-ratio: 1; border-radius: 3px; background: var(--c); opacity: .85; transition: opacity .45s ease, transform .45s ease, box-shadow .2s; }
+    .herd i.hit { box-shadow: 0 0 0 1.5px #e24b4a; opacity: 1; }
+    .herd i.gone { opacity: 0; transform: scale(.2); transition-delay: var(--d); }
+    .rules { padding: 12px 17px 14px; border-top: 1px solid var(--border-row); }
+    .rules-label { font: 500 10px var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 10px; }
+    .rule-list { display: flex; flex-wrap: wrap; gap: 6px; }
+    .rule { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 8px; border-radius: 7px; border: 1px solid rgba(226,75,74,0.35); background: rgba(226,75,74,0.07); font: 500 11.5px var(--mono); color: var(--text-sub); }
+    .rule b { font-weight: 500; font-size: 10.5px; color: #f29aa5; }
+    .rule button { border: 0; background: transparent; color: var(--text-muted); font-size: 14px; line-height: 1; padding: 2px 4px; cursor: pointer; }
+    .rule button:hover { color: var(--text); }
+    .rule-none { font: 500 12px var(--mono); color: var(--text-muted); }
+    .rule-err { font: 500 11px var(--mono); color: #e2606a; min-height: 14px; margin-top: 8px; }
+    .run-btn { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 7px; padding: 5px 11px; background: var(--accent); color: #06231a; font: 600 11.5px var(--mono); cursor: pointer; }
+    .run-btn:disabled { opacity: .35; cursor: default; }
+    @media (prefers-reduced-motion: reduce) { .herd i { transition: none; } }
   `;
 
   // ── HTML ──────────────────────────────────────────────────────────────────────
@@ -327,6 +347,15 @@
       <div id="commands-section">
         <div class="section-label">Commands</div>
         <div id="commands-list"></div>
+      </div>
+    </div>
+    <div id="merge-panel" class="hidden">
+      <div class="merge-head"><span class="cmd-pill">/merge</span><span class="flex1"></span><span id="merge-count" class="count"></span></div>
+      <div id="herd" class="herd" aria-hidden="true"></div>
+      <div class="rules">
+        <div class="rules-label">Close on merge · saved patterns</div>
+        <div id="rule-list" class="rule-list"></div>
+        <div id="rule-err" class="rule-err" role="status"></div>
       </div>
     </div>
     <div class="footer-bar">
@@ -375,6 +404,8 @@
 
   function exitSubMode() {
     subMode = null;
+    mergeBusy = false;
+    root.getElementById('merge-panel').classList.add('hidden');
     const label = root.querySelector('.sub-label');
     if (label) { label.className = 'search-glyph'; label.textContent = '⌕'; }
     const input = root.getElementById('query');
@@ -394,6 +425,99 @@
     selIdx = 0;
     updateResults();
   }
+
+  // ── /merge view: herd of tabs, saved close-on-merge patterns, run ───────────
+  let mergeBusy = false, mergeNote = '';
+
+  const HERD_COLORS = ['#3a3b42', '#2684ff', '#632ca6', '#d9822b', '#635bff', '#a259ff', '#5d5e66', '#4a154b', '#3f9e52', '#d9483b', '#2d8cff'];
+  const hostColor = u => {
+    let h = 0, s = u; try { s = new URL(u).hostname; } catch {}
+    for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    return HERD_COLORS[h % HERD_COLORS.length];
+  };
+  const mergeRules = () => tabosaurusState?.settings?.mergeCloseUrls || [];
+  const testRule = (r, u) => { try { return new RegExp(r).test(u); } catch { return false; } };
+  async function refreshState() {
+    try { tabosaurusState = (await sendMsg({ type: 'getState' })).state; } catch {}
+  }
+
+  function enterMerge() {
+    subMode = { kind: 'merge' };
+    mergeNote = '';
+    const glyph = root.querySelector('.search-glyph');
+    glyph.className = 'sub-label';
+    glyph.textContent = 'Close on merge:';
+    const input = root.getElementById('query');
+    input.value = '';
+    input.placeholder = 'Add a regex, ↵ saves · empty ↵ runs /merge';
+    input.focus();
+    query = '';
+    root.getElementById('results-wrap').classList.add('hidden');
+    root.getElementById('merge-panel').classList.remove('hidden');
+    root.querySelector('.footer-bar').innerHTML =
+      '<span id="merge-status"></span><span class="flex1"></span>' +
+      '<button type="button" class="run-btn" id="merge-run">Run /merge</button>';
+    root.getElementById('merge-run').addEventListener('click', runMerge);
+    renderMerge(true);
+  }
+
+  async function renderMerge(rebuild) {
+    const tabs = Object.values(tabosaurusState?.tabs || {}).filter(t => t.url);
+    const rules = mergeRules();
+    const herd = root.getElementById('herd');
+    if (rebuild) herd.innerHTML = tabs.slice(0, 500) // shortcut: herd capped at 500 squares, count label stays exact
+      .map((t, i) => `<i data-id="${esc(t.id)}" style="--c:${hostColor(t.url)};--d:${(i * 37) % 900}ms" title="${esc(t.url)}"></i>`).join('');
+    herd.querySelectorAll('i').forEach(el => {
+      const u = tabosaurusState.tabs[el.dataset.id]?.url || '';
+      el.classList.toggle('hit', !el.classList.contains('gone') && rules.some(r => testRule(r, u)));
+    });
+    root.getElementById('merge-count').textContent = `${tabs.length} tabs`;
+    root.getElementById('rule-list').innerHTML = rules.map((r, i) =>
+      `<span class="rule">${esc(r)}<b>${tabs.filter(t => testRule(r, t.url)).length}</b><button type="button" data-rm="${i}" aria-label="Remove pattern ${esc(r)}">×</button></span>`
+    ).join('') || '<span class="rule-none">No saved patterns. Merge only removes duplicates.</span>';
+    const { extraTabs = 0 } = await sendMsg({ type: 'getDuplicateCount' }) || {};
+    if (subMode?.kind !== 'merge' || mergeBusy) return;
+    root.getElementById('merge-status').textContent = extraTabs ? `${extraTabs} tab${extraTabs === 1 ? '' : 's'} to close` : (mergeNote || 'Nothing to merge');
+    root.getElementById('merge-run').disabled = !extraTabs;
+  }
+
+  async function addRule(v) {
+    const err = root.getElementById('rule-err');
+    try { new RegExp(v); } catch { err.textContent = `Not a valid regex: ${v}`; return; }
+    err.textContent = '';
+    if (!mergeRules().includes(v)) await sendMsg({ type: 'updateSettings', settings: { mergeCloseUrls: [...mergeRules(), v] } });
+    root.getElementById('query').value = '';
+    await refreshState();
+    renderMerge();
+  }
+
+  async function runMerge() {
+    if (mergeBusy || root.getElementById('merge-run').disabled) return;
+    mergeBusy = true;
+    const from = Object.keys(tabosaurusState.tabs).length;
+    const r = await sendMsg({ type: 'mergeDuplicates' });
+    await refreshState();
+    const left = Object.keys(tabosaurusState.tabs).length;
+    root.querySelectorAll('#herd i').forEach(el => { if (!tabosaurusState.tabs[el.dataset.id]) el.classList.add('gone'); });
+    mergeNote = `Closed ${r?.merged ?? 0}`;
+    root.getElementById('merge-status').textContent = mergeNote;
+    const el = root.getElementById('merge-count'), t0 = performance.now();
+    const step = now => {
+      const p = Math.min(1, (now - t0) / 1100);
+      el.textContent = `${Math.round(from - (from - left) * p)} tabs`;
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+    setTimeout(() => { if (subMode?.kind !== 'merge') return; mergeBusy = false; renderMerge(true); }, 1150);
+  }
+
+  root.getElementById('rule-list').addEventListener('click', async e => {
+    const b = e.target.closest('[data-rm]');
+    if (!b) return;
+    await sendMsg({ type: 'updateSettings', settings: { mergeCloseUrls: mergeRules().filter((_, i) => i !== +b.dataset.rm) } });
+    await refreshState();
+    renderMerge();
+  });
 
   // ── Project picker (Switch project) ─────────────────────────────────────────
   function enterProjectPicker() {
@@ -949,6 +1073,16 @@
       return;
     }
 
+    // Merge sub-mode: Enter saves the typed pattern, or runs the merge when empty.
+    if (subMode?.kind === 'merge') {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const v = root.getElementById('query').value.trim();
+        if (v) addRule(v); else runMerge();
+      }
+      return;
+    }
+
     // Project picker sub-mode: arrows navigate, Enter switches.
     if (subMode?.kind === 'projectPicker') {
       if (e.key === 'ArrowDown') {
@@ -1085,13 +1219,9 @@
           exitSubMode();
         });
         break;
-      case 'mergeDuplicates': {
-        const { dupUrls, extraTabs } = await sendMsg({ type: 'getDuplicateCount' });
-        if (extraTabs === 0) { alert('No duplicate tabs found.'); break; }
-        const ok = confirm(`Merge ${extraTabs} duplicate tab entr${extraTabs === 1 ? 'y' : 'ies'} across ${dupUrls} URL${dupUrls === 1 ? '' : 's'}?\n\nThe most recently active copy of each URL will be kept.`);
-        if (ok) { await sendMsg({ type: 'mergeDuplicates' }); close(); }
+      case 'mergeDuplicates':
+        enterMerge();
         break;
-      }
       case 'sideBySide': {
         await sendMsg({ type: 'splitCurrentTab' });
         close();
@@ -1170,7 +1300,7 @@
         if (area === 'local' && changes.tabosaurusState) {
           tabosaurusState = changes.tabosaurusState.newValue;
           applyTheme(tabosaurusState?.settings);
-          updateResults();
+          if (subMode?.kind === 'merge') { if (!mergeBusy) renderMerge(); } else updateResults();
         }
       } catch (e) {
         if (e?.message?.includes('Extension context invalidated')) close();
