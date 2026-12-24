@@ -106,8 +106,10 @@ test('mergeCloseUrls patterns are closed on merge (live closed, saved dropped, b
     entry({ id: 'Z', url: 'https://keep.com', liveTabId: 201, liveWindowId: 1 }),
   ] }) });
   await send(mock, { type: 'updateSettings', settings: { mergeCloseUrls: ['^https://ads\\.', '(' , ' '] } });
-  assert.deepEqual((await getState(mock)).settings.mergeCloseUrls, ['^https://ads\\.']);
-  assert.equal((await send(mock, { type: 'getDuplicateCount' })).extraTabs, 2);
+  assert.deepEqual((await getState(mock)).settings.mergeCloseUrls, [{ type: 'regex', value: '^https://ads\\.', enabled: true }]);
+  const dc = await send(mock, { type: 'getDuplicateCount' });
+  assert.equal(dc.extraTabs, 2);
+  assert.deepEqual(dc.closeIds.sort(), ['X', 'Y'], 'closeIds names exactly the entries merge removes (drives the Spotlight highlight)');
   const r = await send(mock, { type: 'mergeDuplicates' });
   assert.equal(r.merged, 2);
   assert.deepEqual(Object.keys((await getState(mock)).tabs), ['Z']);
@@ -139,4 +141,36 @@ test('mergeCloseUrls never closes the tab the user is looking at', async () => {
   await send(mock, { type: 'updateSettings', settings: { mergeCloseUrls: ['^chrome://newtab'] } });
   await send(mock, { type: 'mergeDuplicates' });
   assert.deepEqual(mock.calls.tabsRemove.flat(), [401]);
+});
+
+test('rule types, disabled rules, and legacy string migration all drive the matcher', async () => {
+  const mock = await boot({ fixture: state({ tabs: [
+    entry({ id: 'a', url: 'https://sub.zoom.us/j/1', liveTabId: 210, liveWindowId: 1 }),
+    entry({ id: 'b', url: 'https://notzoom.us/', liveTabId: 211, liveWindowId: 1 }),
+    entry({ id: 'c', url: 'https://x.com/oauth/callback?c=1', liveTabId: 212, liveWindowId: 1 }),
+    entry({ id: 'd', url: 'https://off.com/', liveTabId: 213, liveWindowId: 1 }),
+    entry({ id: 'e', url: 'https://keep.com/', liveTabId: 214, liveWindowId: 1 }),
+  ] }) });
+  await send(mock, { type: 'updateSettings', settings: { mergeCloseUrls: [
+    { type: 'domain', value: 'Zoom.us' },                        // subdomains yes, notzoom.us no
+    { type: 'contains', value: '/oauth/callback' },
+    { type: 'startswith', value: 'https://off.com', enabled: false },
+    'legacy-string-(',                                           // bad regex dropped
+    'keep\\.com',                                                // legacy string = regex rule
+  ] } });
+  const r = await send(mock, { type: 'countRuleMatches', key: 'mergeCloseUrls' });
+  assert.deepEqual(r.rules.map(x => x.count), [1, 1, 1, 1]);
+  assert.equal(r.total, 3, 'disabled rule is previewed but not counted in the total');
+  assert.equal(r.rules[0].titles.length, 1);
+  assert.equal((await send(mock, { type: 'mergeDuplicates' })).merged, 3);
+  assert.deepEqual(Object.keys((await getState(mock)).tabs).sort(), ['b', 'd']);
+});
+
+test('countRuleMatches previews a draft without saving it; flags uncompilable rules with 0', async () => {
+  const mock = await boot({ fixture: state({ tabs: [entry({ id: 'a', url: 'https://a.com/x', liveTabId: 220, liveWindowId: 1 })] }) });
+  const r = await send(mock, { type: 'countRuleMatches', key: 'sensitiveUrls', rules: [
+    { type: 'domain', value: 'a.com', enabled: true }, { type: 'regex', value: '(', enabled: true },
+  ] });
+  assert.deepEqual(r.rules.map(x => x.count), [1, 0]);
+  assert.deepEqual((await getState(mock)).settings.sensitiveUrls, []);
 });

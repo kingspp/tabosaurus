@@ -1330,7 +1330,6 @@ const SETTINGS_SPEC = [
     { key: 'inheritOpenerProject', label: 'Links follow their project',   desc: 'A tab opened from another tab joins that tab\'s project instead of the active one.', kind: 'toggle' },
     { key: 'spotlightProjectBoost', label: 'Prioritize current project',  desc: 'Spotlight ranks tabs from the project you are in above other matches.', kind: 'toggle' },
     { key: 'numberedTabShortcuts', label: 'Numbered tab shortcuts',       desc: 'Show 1-5 badges on spotlight results. Press a number to jump straight to that result (press Tab first if you\'ve typed a search).', kind: 'toggle' },
-    { key: 'mergeCloseUrls',       label: 'Close on merge (URL patterns)', desc: 'One regex per line. "Merge duplicates" also closes every tab whose URL matches any pattern. Invalid patterns are dropped.', kind: 'textarea' },
   ]},
   { group: 'Appearance', items: [
     { key: 'pageIndicator',        label: 'On-page project indicator',    desc: 'Show a small pill in the corner of every page marking the active project. Reload open tabs to apply.', kind: 'toggle' },
@@ -1338,13 +1337,11 @@ const SETTINGS_SPEC = [
   { group: 'Privacy and sharing', items: [
     { key: 'sensitiveWindow',  label: 'Sensitive window',  desc: 'Keep sensitive tabs (sensitive projects and matching sites) in their own window, so sharing your work window never shows them.', kind: 'toggle' },
     { key: 'sensitiveMarkers', label: 'Red favicon on sensitive tabs', desc: 'Replace the site icon with a red square so you can spot sensitive tabs before clicking.', kind: 'toggle' },
-    { key: 'sensitiveUrls',    label: 'Sensitive sites (URL patterns)', desc: 'One regex per line. "Mark this site sensitive" in Spotlight adds lines here. Share mode shortcut: set it at chrome://extensions/shortcuts.', kind: 'textarea' },
   ]},
 ];
 
 async function renderSettingsView() {
   const view = document.getElementById('settings-view');
-  view.innerHTML = '';
 
   const layout = document.createElement('div');
   layout.className = 'settings-layout';
@@ -1389,35 +1386,177 @@ async function renderSettingsView() {
   main.appendChild(dataTitle);
   main.appendChild(buildDataCard());
 
-  // ── Right column: changelog ─────────────────────────────────────────────────
+  // ── Right column: URL rules (the changelog opens from the version badge) ─────
   const side = document.createElement('div');
   side.className = 'settings-side';
   const clTitle = document.createElement('div');
   clTitle.className = 'settings-side-title';
-  clTitle.textContent = 'Changelog';
+  clTitle.textContent = 'URL rules';
   side.appendChild(clTitle);
-  side.appendChild(buildChangelogNav());
+  side.appendChild(buildRulesPanel());
 
   layout.appendChild(main);
   layout.appendChild(side);
-  view.appendChild(layout);
+  view.replaceChildren(layout);   // atomic: overlapping async renders must not stack
 }
 
-// Compact, clickable list of versions — opens the full changelog in a modal.
-function buildChangelogNav() {
+// ─── URL rules editor (Close on merge / Sensitive sites) ──────────────────────
+// Rules are {type, value, enabled}. The draft keeps blank/invalid rows the
+// background would drop, and survives the re-render each save triggers.
+
+const RULE_TABS = [
+  { key: 'mergeCloseUrls', label: 'Close on merge', unit: 'to close',
+    desc: '"Merge duplicates" also closes every tab matching an enabled rule.' },
+  { key: 'sensitiveUrls',  label: 'Sensitive sites', unit: 'matching',
+    desc: 'Tabs matching an enabled rule are treated as sensitive. "Mark this site sensitive" in Spotlight adds a Domain rule.' },
+];
+const RULE_TYPES = [
+  { value: 'domain',     label: 'Domain',      ph: 'example.com (includes subdomains)' },
+  { value: 'startswith', label: 'Starts with', ph: 'https://example.com/admin' },
+  { value: 'contains',   label: 'Contains',    ph: '/oauth/callback' },
+  { value: 'regex',      label: 'Regex',       ph: '^https://.*\\.corp\\.net/' },
+];
+let ruleTab = 'mergeCloseUrls';
+const ruleDrafts = {};            // key -> [{id, type, value, enabled}]
+const ruleOpen = new Set();       // ids of rows showing their matching tabs
+let ruleSeq = 0;
+
+function regexError(v) { try { new RegExp(v); return ''; } catch (e) { return e.message.replace(/^Invalid regular expression: /, ''); } }
+const ruleIsValid = r => r.value.trim() && !(r.type === 'regex' && regexError(r.value));
+const stripRule = r => ({ type: r.type, value: r.value.trim(), enabled: r.enabled });
+
+// Draft survives our own saves; an outside change (e.g. Spotlight) reseeds it.
+function ruleDraft(key) {
+  const saved = state.settings?.[key] || [];
+  const draft = ruleDrafts[key];
+  const same = draft && JSON.stringify(draft.filter(ruleIsValid).map(stripRule)) === JSON.stringify(saved.map(stripRule));
+  if (!same) ruleDrafts[key] = saved.map(r => ({ id: ++ruleSeq, ...r }));
+  return ruleDrafts[key];
+}
+const saveRules = key => chrome.runtime.sendMessage({ type: 'updateSettings', settings: { [key]: ruleDrafts[key].filter(ruleIsValid).map(stripRule) } });
+
+function buildRulesPanel() {
   const card = document.createElement('div');
-  card.className = 'settings-card changelog-nav';
-  for (const entry of CHANGELOG) {
-    const item = document.createElement('button');
-    item.className = 'changelog-nav-item';
-    item.innerHTML = `
-      <span class="changelog-version">v${entry.version}</span>
-      ${entry.tag ? `<span class="changelog-tag">${entry.tag}</span>` : ''}
-      <span class="changelog-date">${entry.date}</span>`;
-    item.addEventListener('click', () => openChangelogModal(entry.version));
-    card.appendChild(item);
+  card.className = 'settings-card rules-panel';
+  const spec = RULE_TABS.find(t => t.key === ruleTab);
+  const draft = ruleDraft(spec.key);
+
+  const tabs = document.createElement('div');
+  tabs.className = 'rules-tabs';
+  for (const t of RULE_TABS) {
+    const b = document.createElement('button');
+    b.className = `rules-tab${t.key === ruleTab ? ' active' : ''}`;
+    b.textContent = t.label;
+    b.setAttribute('aria-pressed', String(t.key === ruleTab));
+    b.addEventListener('click', () => { ruleTab = t.key; renderSettingsView(); });
+    tabs.appendChild(b);
   }
+  card.appendChild(tabs);
+
+  const desc = document.createElement('div');
+  desc.className = 'settings-desc rules-desc';
+  desc.textContent = spec.desc;
+  card.appendChild(desc);
+
+  const list = document.createElement('div');
+  const badges = new Map();   // rule id -> {badge, preview}
+  for (const r of draft) list.appendChild(buildRuleRow(spec.key, draft, r, badges, list));
+  card.appendChild(list);
+
+  const add = document.createElement('button');
+  add.className = 'rules-add';
+  add.textContent = '+ Add rule';
+  add.addEventListener('click', () => { draft.push({ id: ++ruleSeq, type: 'domain', value: '', enabled: true }); renderSettingsView(); });
+  card.appendChild(add);
+
+  const summary = document.createElement('div');
+  summary.className = 'rules-summary';
+  card.appendChild(summary);
+
+  // Live preview from the background (counts + a few titles per rule).
+  chrome.runtime.sendMessage({ type: 'countRuleMatches', key: spec.key, rules: draft.map(stripRule) }).then(res => {
+    if (!res?.ok || !card.isConnected) return;
+    draft.forEach((r, i) => {
+      const { badge, preview } = badges.get(r.id);
+      const { count, titles } = res.rules[i];
+      badge.textContent = `${count} open tab${count === 1 ? '' : 's'}`;
+      badge.classList.toggle('hit', count > 0 && r.enabled);
+      preview.replaceChildren(...(titles.length ? titles : ['No matching tabs']).map(t => { const d = document.createElement('div'); d.textContent = t; return d; }));
+      if (count > titles.length) { const d = document.createElement('div'); d.textContent = `+${count - titles.length} more`; preview.appendChild(d); }
+    });
+    summary.textContent = spec.key === 'mergeCloseUrls'
+      ? `Merge duplicates would close ${res.total} tab${res.total === 1 ? '' : 's'} matched by these rules now`
+      : `${res.total} tab${res.total === 1 ? '' : 's'} currently treated as sensitive by these rules`;
+  });
   return card;
+}
+
+function buildRuleRow(key, draft, r, badges, list) {
+  const row = document.createElement('div');
+  row.className = 'rule-row';
+  const line = document.createElement('div');
+  line.className = 'rule-line';
+
+  const sel = document.createElement('select');
+  sel.className = 'rule-type';
+  sel.setAttribute('aria-label', 'Match type');
+  for (const t of RULE_TYPES) { const o = document.createElement('option'); o.value = t.value; o.textContent = t.label; sel.appendChild(o); }
+  sel.value = r.type;
+
+  const input = document.createElement('input');
+  input.className = 'rule-value';
+  input.value = r.value;
+  input.spellcheck = false;
+  input.setAttribute('aria-label', 'Pattern');
+  const syncInput = () => { input.placeholder = RULE_TYPES.find(t => t.value === r.type).ph; };
+  syncInput();
+
+  const toggle = document.createElement('div');
+  toggle.className = `toggle-wrap ${r.enabled ? 'on' : 'off'}`;
+  toggle.setAttribute('role', 'switch');
+  toggle.setAttribute('aria-checked', String(r.enabled));
+  toggle.setAttribute('aria-label', 'Rule enabled');
+  toggle.tabIndex = 0;
+  const knob = document.createElement('div');
+  knob.className = 'toggle-knob';
+  toggle.appendChild(knob);
+
+  const del = document.createElement('button');
+  del.className = 'rule-del';
+  del.textContent = '✕';
+  del.setAttribute('aria-label', 'Delete rule');
+
+  line.append(sel, input, toggle, del);
+
+  const meta = document.createElement('div');
+  meta.className = 'rule-meta';
+  const badge = document.createElement('button');
+  badge.className = 'rule-badge';
+  badge.textContent = '…';
+  const err = document.createElement('span');
+  err.className = 'rule-err';
+  meta.append(badge, err);
+
+  const preview = document.createElement('div');
+  preview.className = 'rule-preview';
+  preview.hidden = !ruleOpen.has(r.id);
+  badge.addEventListener('click', () => { preview.hidden = !preview.hidden; preview.hidden ? ruleOpen.delete(r.id) : ruleOpen.add(r.id); });
+  badges.set(r.id, { badge, preview });
+
+  const showErr = () => { err.textContent = r.type === 'regex' && r.value.trim() ? regexError(r.value) : ''; };
+  showErr();
+
+  // Commit on change (blur/Enter), not per keystroke: each save re-renders this view.
+  sel.addEventListener('change', () => { r.type = sel.value; syncInput(); showErr(); saveRules(key).then(renderSettingsView); });
+  input.addEventListener('input', () => { r.value = input.value; showErr(); });
+  input.addEventListener('change', () => { r.value = input.value; saveRules(key).then(renderSettingsView); });
+  const flip = () => { r.enabled = !r.enabled; saveRules(key).then(renderSettingsView); };
+  toggle.addEventListener('click', flip);
+  toggle.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); flip(); } });
+  del.addEventListener('click', () => { draft.splice(draft.indexOf(r), 1); saveRules(key).then(renderSettingsView); });
+
+  row.append(line, meta, preview);
+  return row;
 }
 
 // Full changelog in a modal, scrolled to (and highlighting) the clicked version.
@@ -1503,15 +1642,6 @@ function buildSettingRow(item) {
       await chrome.runtime.sendMessage({ type: 'updateSettings', settings: { [item.key]: !on } });
     });
     row.appendChild(toggle);
-  } else if (item.kind === 'textarea') {
-    const ta = document.createElement('textarea');
-    ta.rows = 3; ta.spellcheck = false; ta.placeholder = '^https://example\\.com/ads';
-    ta.style.cssText = 'width:220px;font-family:var(--mono);font-size:11px;';
-    ta.value = (Array.isArray(val) ? val : []).join('\n');
-    ta.addEventListener('change', async () => {
-      await chrome.runtime.sendMessage({ type: 'updateSettings', settings: { [item.key]: ta.value.split('\n') } });
-    });
-    row.appendChild(ta);
   } else if (item.kind === 'seg') {
     const seg = document.createElement('div');
     seg.className = 'seg-ctrl';

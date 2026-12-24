@@ -27,6 +27,7 @@
     } catch (e) {
       if (e?.message?.includes('Extension context invalidated')) {
         close();
+        return {}; // stale page after an extension reload: overlay is closed, nothing to report
       }
       throw e;
     }
@@ -444,7 +445,16 @@
     return HERD_COLORS[h % HERD_COLORS.length];
   };
   const mergeRules = () => tabosaurusState?.settings?.mergeCloseUrls || [];
-  const testRule = (r, u) => { try { return new RegExp(r).test(u); } catch { return false; } };
+  // Rules are {type, value, enabled} objects; mirrors ruleTest in background.js.
+  const testRule = (r, u) => {
+    const v = r.value.toLowerCase(), l = u.toLowerCase();
+    try {
+      if (r.type === 'domain') { const h = new URL(u).hostname.toLowerCase(); return h === v || h.endsWith('.' + v); }
+      if (r.type === 'startswith') return l.startsWith(v);
+      if (r.type === 'contains') return l.includes(v);
+      return new RegExp(r.value).test(u);
+    } catch { return false; }
+  };
   async function refreshState() {
     try { tabosaurusState = (await sendMsg({ type: 'getState' })).state; } catch {}
   }
@@ -473,18 +483,17 @@
     const tabs = Object.values(tabosaurusState?.tabs || {}).filter(t => t.url);
     const rules = mergeRules();
     const herd = root.getElementById('herd');
-    if (rebuild) herd.innerHTML = tabs.slice(0, 500) // shortcut: herd capped at 500 squares, count label stays exact
+    const { extraTabs = 0, closeIds = [] } = await sendMsg({ type: 'getDuplicateCount' }) || {};
+    if (subMode?.kind !== 'merge' || mergeBusy) return;
+    const closing = new Set(closeIds); // exactly what the background will close: duplicates + rule matches
+    // Closing tabs go first: the grid is clipped (~270 visible, 500 built), so otherwise they can sit out of view.
+    if (rebuild) herd.innerHTML = [...tabs.filter(t => closing.has(t.id)), ...tabs.filter(t => !closing.has(t.id))].slice(0, 500) // shortcut: herd capped at 500 squares, count label stays exact
       .map((t, i) => `<i data-id="${esc(t.id)}" style="--c:${hostColor(t.url)};--d:${(i * 37) % 900}ms" title="${esc(t.url)}"></i>`).join('');
-    herd.querySelectorAll('i').forEach(el => {
-      const u = tabosaurusState.tabs[el.dataset.id]?.url || '';
-      el.classList.toggle('hit', !el.classList.contains('gone') && rules.some(r => testRule(r, u)));
-    });
+    herd.querySelectorAll('i').forEach(el => el.classList.toggle('hit', !el.classList.contains('gone') && closing.has(el.dataset.id)));
     root.getElementById('merge-count').textContent = `${tabs.length} tabs`;
     root.getElementById('rule-list').innerHTML = rules.map((r, i) =>
-      `<span class="rule">${esc(r)}<b>${tabs.filter(t => testRule(r, t.url)).length}</b><button type="button" data-rm="${i}" aria-label="Remove pattern ${esc(r)}">×</button></span>`
+      `<span class="rule">${esc(r.value)}<b>${tabs.filter(t => testRule(r, t.url)).length}</b><button type="button" data-rm="${i}" aria-label="Remove pattern ${esc(r.value)}">×</button></span>`
     ).join('') || '<span class="rule-none">No saved patterns. Merge only removes duplicates.</span>';
-    const { extraTabs = 0 } = await sendMsg({ type: 'getDuplicateCount' }) || {};
-    if (subMode?.kind !== 'merge' || mergeBusy) return;
     root.getElementById('merge-status').textContent = extraTabs ? `${extraTabs} tab${extraTabs === 1 ? '' : 's'} to close` : (mergeNote || 'Nothing to merge');
     root.getElementById('merge-run').disabled = !extraTabs;
   }
@@ -493,7 +502,7 @@
     const err = root.getElementById('rule-err');
     try { new RegExp(v); } catch { err.textContent = `Not a valid regex: ${v}`; return; }
     err.textContent = '';
-    if (!mergeRules().includes(v)) await sendMsg({ type: 'updateSettings', settings: { mergeCloseUrls: [...mergeRules(), v] } });
+    if (!mergeRules().some(r => r.type === 'regex' && r.value === v)) await sendMsg({ type: 'updateSettings', settings: { mergeCloseUrls: [...mergeRules(), { type: 'regex', value: v, enabled: true }] } });
     root.getElementById('query').value = '';
     await refreshState();
     renderMerge();

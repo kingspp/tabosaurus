@@ -42,21 +42,77 @@ const DEFAULT_SETTINGS = {
   sensitiveUrls:        [],        // regex strings; tabs whose URL matches are sensitive
 };
 
-// Returns a predicate for URLs matching any pattern in `list` (invalid patterns ignored).
+// URL rules: {type:'domain'|'startswith'|'contains'|'regex', value, enabled}.
+// A bare string (legacy) is a regex rule. Returns a url => bool test, or null if unusable.
+const RULE_TYPES = ['domain', 'startswith', 'contains', 'regex'];
+function ruleTest(r) {
+  const v = r.value.toLowerCase();
+  switch (r.type) {
+    case 'domain': return url => { try { const h = new URL(url).hostname.toLowerCase(); return h === v || h.endsWith('.' + v); } catch { return false; } };
+    case 'startswith': return url => url.toLowerCase().startsWith(v);
+    case 'contains': return url => url.toLowerCase().includes(v);
+    default: try { const re = new RegExp(r.value); return url => re.test(url); } catch { return null; }
+  }
+}
+const toRule = x => typeof x === 'string' ? { type: 'regex', value: x, enabled: true } : x;
+
+// Predicate for URLs matching any enabled rule in `list` (unusable rules ignored).
 function urlMatcher(list) {
-  const res = [];
-  for (const p of list || []) { try { res.push(new RegExp(p)); } catch {} }
-  return url => res.some(r => r.test(url));
+  const tests = (list || []).map(toRule).filter(r => r && r.enabled !== false && r.value).map(ruleTest).filter(Boolean);
+  return url => tests.some(t => t(url));
 }
 const mergeCloseMatcher = () => urlMatcher(state.settings.mergeCloseUrls);
 const sensitiveMatcher  = () => urlMatcher(state.settings.sensitiveUrls);
 
-// Trim, drop blanks and patterns that don't compile.
-function cleanRegexList(list) {
-  return (Array.isArray(list) ? list : []).map(x => String(x).trim()).filter(x => {
-    if (!x) return false;
-    try { new RegExp(x); return true; } catch { return false; }
-  });
+// Normalize to rule objects: trim, drop blanks, unknown types and regexes that don't compile.
+function cleanRules(list) {
+  return (Array.isArray(list) ? list : []).map(toRule).filter(r => r && typeof r === 'object')
+    .map(r => ({ type: r.type, value: String(r.value ?? '').trim(), enabled: r.enabled !== false }))
+    .filter(r => r.value && RULE_TYPES.includes(r.type) && ruleTest(r));
+}
+
+// Which tracked entries a merge would close/remove: rule matches plus duplicate extras.
+function planMerge(matches) {
+  // Group entries by normalized URL (hash/trailing-slash variants are the same page)
+  const groups = {};
+  const liveToClose = [];
+  const toDelete    = [];
+  for (const entry of Object.values(state.tabs)) {
+    if (!entry.url) continue;
+    if (matches(entry.url)) {   // user-listed URLs: close/remove outright, no dedupe
+      if (entry.liveTabId !== null) liveToClose.push(entry.liveTabId);
+      toDelete.push(entry.id);
+      continue;
+    }
+    const k = normUrl(entry.url);
+    (groups[k] = groups[k] || []).push(entry);
+  }
+  for (const entries of Object.values(groups)) {
+    if (entries.length <= 1) continue;
+    // Separate live (open in browser) vs saved
+    const live  = entries.filter(e => e.liveTabId !== null);
+    const saved = entries.filter(e => e.liveTabId === null);
+
+    // Among live: keep the most recently active, close/remove the rest
+    if (live.length > 1) {
+      live.sort((a, b) => (b.lastActiveAt ?? b.addedAt) - (a.lastActiveAt ?? a.addedAt));
+      for (let i = 1; i < live.length; i++) {
+        liveToClose.push(live[i].liveTabId);
+        toDelete.push(live[i].id);
+      }
+    }
+
+    // Among saved: if there's already a live entry keeping the URL, remove all saved dupes;
+    // otherwise keep the most recently active saved entry, remove the rest
+    const keeperIsLive = live.length > 0;
+    if (keeperIsLive) {
+      for (const s of saved) toDelete.push(s.id);
+    } else if (saved.length > 1) {
+      saved.sort((a, b) => (b.lastActiveAt ?? b.addedAt) - (a.lastActiveAt ?? a.addedAt));
+      for (let i = 1; i < saved.length; i++) toDelete.push(saved[i].id);
+    }
+  }
+  return { liveToClose, toDelete };
 }
 
 // Open tabs we don't track (chrome://newtab etc.) that match a mergeCloseUrls pattern.
@@ -96,6 +152,8 @@ async function loadState() {
       state.projectOrder = ['inbox', ...(state.projectOrder || []).filter(id => id !== 'inbox')];
     }
     state.settings = { ...DEFAULT_SETTINGS, ...(state.settings || {}) };
+    state.settings.mergeCloseUrls = cleanRules(state.settings.mergeCloseUrls);
+    state.settings.sensitiveUrls  = cleanRules(state.settings.sensitiveUrls);
     state.windowLayouts = state.windowLayouts || {};
     state.viewedProjectId = state.viewedProjectId || 'inbox';
     state.stats = state.stats || { totalMerged: 0, mergeEvents: [] };
@@ -220,7 +278,7 @@ function sanitizeImported(s) {
     tabs,
     windowLayouts: s.windowLayouts || {},
     viewedProjectId: projects[s.viewedProjectId] ? s.viewedProjectId : 'inbox',
-    settings: { ...DEFAULT_SETTINGS, ...(s.settings || {}) },
+    settings: (() => { const o = { ...DEFAULT_SETTINGS, ...(s.settings || {}) }; o.mergeCloseUrls = cleanRules(o.mergeCloseUrls); o.sensitiveUrls = cleanRules(o.sensitiveUrls); return o; })(),
     stats: s.stats || { totalMerged: 0, mergeEvents: [] },
     urlStats: s.urlStats || {},
     migratedHistorySplit: true,
@@ -1134,72 +1192,37 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         break;
       }
 
+      // Dry run for the rule editor: how many tabs each rule (and all enabled rules) match right now.
+      // `rules` is the editor's draft; falls back to the saved list. Merge-close also sees untracked open tabs.
+      case 'countRuleMatches': {
+        const key = msg.key === 'mergeCloseUrls' ? 'mergeCloseUrls' : 'sensitiveUrls';
+        const rules = (Array.isArray(msg.rules) ? msg.rules : state.settings[key] || []).map(toRule);
+        const pool = Object.values(state.tabs).filter(e => e.url).map(e => ({ url: e.url, title: e.title || e.url }));
+        if (key === 'mergeCloseUrls') {
+          for (const t of await untrackedMergeCloseTabs(() => true)) pool.push({ url: t.url || t.pendingUrl, title: t.title || t.url || t.pendingUrl });
+        }
+        const tests = rules.map(r => (r && typeof r.value === 'string' && r.value.trim() && RULE_TYPES.includes(r.type)) ? ruleTest({ ...r, value: r.value.trim() }) : null);
+        const out = tests.map(t => {
+          const hits = t ? pool.filter(p => t(p.url)) : [];
+          return { count: hits.length, titles: hits.slice(0, 5).map(p => p.title) };
+        });
+        const live = rules.map((r, i) => (r && r.enabled !== false) ? tests[i] : null).filter(Boolean);
+        sendResponse({ ok: true, rules: out, total: pool.filter(p => live.some(t => t(p.url))).length });
+        break;
+      }
+
       case 'getDuplicateCount': {
-        const groups = {};
         const matches = mergeCloseMatcher();
-        let closeMatched = 0;
-        for (const entry of Object.values(state.tabs)) {
-          if (!entry.url) continue;
-          if (matches(entry.url)) { closeMatched++; continue; }
-          const k = normUrl(entry.url);
-          (groups[k] = groups[k] || []).push(entry);
-        }
-        closeMatched += (await untrackedMergeCloseTabs(matches)).length;
-        let dupUrls = 0, extraTabs = closeMatched;
-        for (const entries of Object.values(groups)) {
-          if (entries.length <= 1) continue;
-          const live  = entries.filter(e => e.liveTabId !== null);
-          const saved = entries.filter(e => e.liveTabId === null);
-          const willDelete =
-            (live.length > 1 ? live.length - 1 : 0) +
-            (live.length > 0 ? saved.length : Math.max(0, saved.length - 1));
-          if (willDelete > 0) { dupUrls++; extraTabs += willDelete; }
-        }
-        sendResponse({ ok: true, dupUrls, extraTabs });
+        const { toDelete } = planMerge(matches);
+        const closeMatched = (await untrackedMergeCloseTabs(matches)).length;
+        const dupUrls = new Set(toDelete.filter(id => !matches(state.tabs[id].url)).map(id => normUrl(state.tabs[id].url))).size;
+        sendResponse({ ok: true, dupUrls, extraTabs: toDelete.length + closeMatched, closeIds: toDelete });
         break;
       }
 
       case 'mergeDuplicates': {
-        // Group entries by normalized URL (hash/trailing-slash variants are the same page)
-        const groups = {};
         const matches = mergeCloseMatcher();
-        const liveToClose = [];
-        const toDelete    = [];
-        for (const entry of Object.values(state.tabs)) {
-          if (!entry.url) continue;
-          if (matches(entry.url)) {   // user-listed URLs: close/remove outright, no dedupe
-            if (entry.liveTabId !== null) liveToClose.push(entry.liveTabId);
-            toDelete.push(entry.id);
-            continue;
-          }
-          const k = normUrl(entry.url);
-          (groups[k] = groups[k] || []).push(entry);
-        }
-        for (const entries of Object.values(groups)) {
-          if (entries.length <= 1) continue;
-          // Separate live (open in browser) vs saved
-          const live  = entries.filter(e => e.liveTabId !== null);
-          const saved = entries.filter(e => e.liveTabId === null);
-
-          // Among live: keep the most recently active, close/remove the rest
-          if (live.length > 1) {
-            live.sort((a, b) => (b.lastActiveAt ?? b.addedAt) - (a.lastActiveAt ?? a.addedAt));
-            for (let i = 1; i < live.length; i++) {
-              liveToClose.push(live[i].liveTabId);
-              toDelete.push(live[i].id);
-            }
-          }
-
-          // Among saved: if there's already a live entry keeping the URL, remove all saved dupes;
-          // otherwise keep the most recently active saved entry, remove the rest
-          const keeperIsLive = live.length > 0;
-          if (keeperIsLive) {
-            for (const s of saved) toDelete.push(s.id);
-          } else if (saved.length > 1) {
-            saved.sort((a, b) => (b.lastActiveAt ?? b.addedAt) - (a.lastActiveAt ?? a.addedAt));
-            for (let i = 1; i < saved.length; i++) toDelete.push(saved[i].id);
-          }
-        }
+        const { liveToClose, toDelete } = planMerge(matches);
         const untracked = (await untrackedMergeCloseTabs(matches)).map(t => t.id);
         liveToClose.push(...untracked);
         if (liveToClose.length) try { await chrome.tabs.remove(liveToClose); } catch {}
@@ -1379,14 +1402,16 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           sendResponse({ ok: false, error: 'Only http(s) pages can be marked sensitive' });
           break;
         }
-        const pattern = `^https?://${u.host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/`;
+        const host = u.hostname.toLowerCase();
+        const legacy = `^https?://${u.host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/`;   // pre-rules pattern
         const list = state.settings.sensitiveUrls || [];
-        const added = !list.includes(pattern);
-        state.settings.sensitiveUrls = added ? [...list, pattern] : list.filter(x => x !== pattern);
+        const isThis = r => (r.type === 'domain' && r.value === host) || (r.type === 'regex' && r.value === legacy);
+        const added = !list.some(isThis);
+        state.settings.sensitiveUrls = added ? [...list, { type: 'domain', value: host, enabled: true }] : list.filter(r => !isThis(r));
         recomputeSensitive();
         if (state.settings.sensitiveWindow) await sweepSensitive();
         await commitSave();
-        sendResponse({ ok: true, added, pattern });
+        sendResponse({ ok: true, added, pattern: host });
         break;
       }
 
@@ -1750,8 +1775,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           const n = Math.round(Number(incoming.spotlightResultLimit));
           incoming.spotlightResultLimit = Number.isFinite(n) ? Math.min(50, Math.max(1, n)) : DEFAULT_SETTINGS.spotlightResultLimit;
         }
-        if ('mergeCloseUrls' in incoming) incoming.mergeCloseUrls = cleanRegexList(incoming.mergeCloseUrls);
-        if ('sensitiveUrls'  in incoming) incoming.sensitiveUrls  = cleanRegexList(incoming.sensitiveUrls);
+        if ('mergeCloseUrls' in incoming) incoming.mergeCloseUrls = cleanRules(incoming.mergeCloseUrls);
+        if ('sensitiveUrls'  in incoming) incoming.sensitiveUrls  = cleanRules(incoming.sensitiveUrls);
         const was = state.settings;
         state.settings = { ...state.settings, ...incoming };
         const now = state.settings;
