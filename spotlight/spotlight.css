@@ -93,7 +93,7 @@ html, body {
 
 .search-glyph {
   font-size: 19px;
-  color: var(--text-muted);
+  color: var(--accent);
   flex: none;
 }
 
@@ -315,7 +315,7 @@ html, body {
   height: 26px;
   border-radius: 7px;
   background: var(--icon-bg);
-  color: var(--text-muted);
+  color: var(--accent);
   font-size: 13px;
   display: flex;
   align-items: center;
@@ -342,7 +342,7 @@ html, body {
   height: 26px;
   border-radius: 7px;
   background: var(--icon-bg);
-  color: var(--text-muted);
+  color: var(--accent);
   font-size: 13px;
   display: flex;
   align-items: center;

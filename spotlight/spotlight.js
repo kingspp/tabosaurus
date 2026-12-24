@@ -20,7 +20,7 @@ const COMMANDS = [
   { glyph: '▦',  label: 'Open dashboard',            kbd: '⌥⇧D',  action: 'openDashboard'  },
   { glyph: '⧉',  label: 'Merge duplicate tabs',      kbd: '',      action: 'mergeDuplicates' },
   { glyph: '⏻',  label: 'Close everything safely',  kbd: '',      action: 'closeSafely'    },
-  { glyph: '🔒', label: 'Mark this site sensitive',  kbd: '',      action: 'toggleSensitiveSite' },
+  { glyph: '⚿',  label: 'Mark this site sensitive',  kbd: '',      action: 'toggleSensitiveSite' },
   { glyph: '◉',  label: 'Start Share mode',          kbd: '',      action: 'toggleShareMode'     },
 ];
 // Share-mode label depends on live state, so resolve it at render time.

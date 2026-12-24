@@ -38,8 +38,9 @@
     { glyph: '+',  label: 'New project',               kbd: '',     action: 'newProject'      },
     { glyph: '▦',  label: 'Open dashboard',            kbd: '⌥⇧D', action: 'openDashboard'   },
     { glyph: '⧉',  label: 'Merge duplicate tabs',     kbd: '',     action: 'mergeDuplicates' },
+    { glyph: '⇅',  label: 'Order tabs',               kbd: '',     action: 'orderTabs'       },
     { glyph: '⏻',  label: 'Close everything safely',  kbd: '',     action: 'closeSafely'     },
-    { glyph: '🔒', label: 'Mark this site sensitive', kbd: '',     action: 'toggleSensitiveSite' },
+    { glyph: '⚿',  label: 'Mark this site sensitive', kbd: '',     action: 'toggleSensitiveSite' },
     { glyph: '◉',  label: 'Start Share mode',         kbd: '',     action: 'toggleShareMode'     },
   ];
   // Share-mode label depends on live state, so resolve it at render time.
@@ -134,7 +135,7 @@
       display: flex; align-items: center; gap: 13px;
       padding: 17px 19px; border-bottom: 1px solid var(--border-row); flex: none;
     }
-    .search-glyph { font-size: 19px; color: var(--text-muted); flex: none; }
+    .search-glyph { font-size: 19px; color: var(--accent); flex: none; }
     #query {
       flex: 1; background: transparent; border: none; outline: none;
       color: var(--text); font: 400 16px var(--font);
@@ -237,12 +238,12 @@
       overflow: hidden;
     }
     .hist-icon img { width: 16px; height: 16px; object-fit: contain; display: block; }
-    .hist-icon .fallback { font-size: 13px; color: var(--text-muted); }
+    .hist-icon .fallback { font-size: 13px; color: var(--accent); }
 
     /* google search row */
     .search-icon {
       width: 26px; height: 26px; border-radius: 7px;
-      background: var(--icon-bg); color: var(--text-muted);
+      background: var(--icon-bg); color: var(--accent);
       font-size: 13px; display: flex; align-items: center; justify-content: center; flex: none;
     }
     .search-label { flex: 1; font-size: 14px; color: var(--text-sub); }
@@ -256,7 +257,7 @@
     }
     .cmd-icon {
       width: 26px; height: 26px; border-radius: 7px;
-      background: var(--icon-bg); color: var(--text-muted);
+      background: var(--icon-bg); color: var(--accent);
       font-size: 13px; display: flex; align-items: center; justify-content: center; flex: none;
     }
     .cmd-label { flex: 1; font-size: 14px; color: var(--text-sub); }
@@ -296,6 +297,7 @@
     .herd { display: grid; grid-template-columns: repeat(auto-fill, minmax(12px, 1fr)); gap: 4px; padding: 14px 17px; max-height: 170px; overflow: hidden; }
     .herd i { aspect-ratio: 1; border-radius: 3px; background: var(--c); opacity: .85; transition: opacity .45s ease, transform .45s ease, box-shadow .2s; }
     .herd i.hit { box-shadow: 0 0 0 1.5px #e24b4a; opacity: 1; }
+    .herd i.fly { transition: transform .9s cubic-bezier(.45,0,.2,1) var(--d); }
     .herd i.gone { opacity: 0; transform: scale(.2); transition-delay: var(--d); }
     .rules { padding: 12px 17px 14px; border-top: 1px solid var(--border-row); }
     .rules-label { font: 500 10px var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 10px; }
@@ -308,7 +310,7 @@
     .rule-err { font: 500 11px var(--mono); color: #e2606a; min-height: 14px; margin-top: 8px; }
     .run-btn { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 7px; padding: 5px 11px; background: var(--accent); color: #06231a; font: 600 11.5px var(--mono); cursor: pointer; }
     .run-btn:disabled { opacity: .35; cursor: default; }
-    @media (prefers-reduced-motion: reduce) { .herd i { transition: none; } }
+    @media (prefers-reduced-motion: reduce) { .herd i, .herd i.fly { transition: none; } }
   `;
 
   // ── HTML ──────────────────────────────────────────────────────────────────────
@@ -358,6 +360,10 @@
         <div id="rule-err" class="rule-err" role="status"></div>
       </div>
     </div>
+    <div id="order-panel" class="hidden">
+      <div class="merge-head"><span class="cmd-pill">/order</span><span class="flex1"></span><span id="order-count" class="count"></span></div>
+      <div id="order-herd" class="herd" aria-hidden="true"></div>
+    </div>
     <div class="footer-bar">
       <span class="hint"><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
       <span class="hint"><kbd>↵</kbd> open</span>
@@ -406,6 +412,8 @@
     subMode = null;
     mergeBusy = false;
     root.getElementById('merge-panel').classList.add('hidden');
+    root.getElementById('order-panel').classList.add('hidden');
+    orderBusy = false;
     const label = root.querySelector('.sub-label');
     if (label) { label.className = 'search-glyph'; label.textContent = '⌕'; }
     const input = root.getElementById('query');
@@ -518,6 +526,70 @@
     await refreshState();
     renderMerge();
   });
+
+  // ── /order view: the herd, sorted by color with a live shuffle animation ────
+  let orderBusy = false;
+  const hueOf = hex => {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+    const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+    if (d < 0.1) return -1; // greys first
+    const h = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return h * 60;
+  };
+  const hostOf = u => { try { return new URL(u).hostname; } catch { return u; } };
+  // Sort key: color hue, then hostname so same-site tabs sit together.
+  const orderCmp = (a, b) => hueOf(hostColor(a.url)) - hueOf(hostColor(b.url)) || hostOf(a.url).localeCompare(hostOf(b.url));
+  const liveTabs = () => Object.values(tabosaurusState?.tabs || {}).filter(t => t.url && t.liveTabId != null);
+
+  function enterOrder() {
+    subMode = { kind: 'order' };
+    orderBusy = false;
+    const glyph = root.querySelector('.search-glyph');
+    glyph.className = 'sub-label';
+    glyph.textContent = 'Order:';
+    const input = root.getElementById('query');
+    input.value = '';
+    input.placeholder = '↵ runs /order';
+    input.focus();
+    query = '';
+    root.getElementById('results-wrap').classList.add('hidden');
+    root.getElementById('order-panel').classList.remove('hidden');
+    root.querySelector('.footer-bar').innerHTML =
+      '<span id="order-status">Colors are scrambled</span><span class="flex1"></span>' +
+      '<button type="button" class="run-btn" id="order-run">Run /order</button>';
+    root.getElementById('order-run').addEventListener('click', runOrder);
+    const tabs = liveTabs();
+    root.getElementById('order-count').textContent = `${tabs.length} tabs`;
+    root.getElementById('order-herd').innerHTML = tabs.slice(0, 500) // shortcut: herd capped at 500 squares, same as /merge
+      .map(t => `<i data-id="${esc(t.id)}" style="--c:${hostColor(t.url)}" title="${esc(t.url)}"></i>`).join('');
+  }
+
+  async function runOrder() {
+    if (orderBusy) return;
+    orderBusy = true;
+    root.getElementById('order-run').disabled = true;
+    const tabs = liveTabs().sort(orderCmp);
+    // FLIP: remember where each square is, reorder the DOM, then glide each one from old to new.
+    const herd = root.getElementById('order-herd');
+    const els = new Map([...herd.children].map(el => [el.dataset.id, el]));
+    const before = new Map([...els].map(([id, el]) => [id, el.getBoundingClientRect()]));
+    const sorted = tabs.filter(t => els.has(t.id));
+    sorted.forEach(t => herd.appendChild(els.get(t.id)));
+    sorted.forEach((t, i) => {
+      const el = els.get(t.id), a = before.get(t.id), b = el.getBoundingClientRect();
+      el.style.transition = 'none'; // jump to the old spot instantly
+      el.style.transform = `translate(${a.left - b.left}px, ${a.top - b.top}px)`;
+      el.style.setProperty('--d', `${Math.round(i * 900 / sorted.length)}ms`);
+    });
+    herd.getBoundingClientRect(); // commit the start positions
+    sorted.forEach(t => { const el = els.get(t.id); el.style.transition = ''; el.classList.add('fly'); el.style.transform = ''; });
+    root.getElementById('order-status').textContent = 'Sorting…';
+    const r = await sendMsg({ type: 'orderTabs', order: tabs.map(t => t.id) });
+    setTimeout(() => {
+      if (subMode?.kind !== 'order') return;
+      root.getElementById('order-status').textContent = r?.ok ? 'Tabs sorted by color' : 'Could not reorder tabs';
+    }, 1800);
+  }
 
   // ── Project picker (Switch project) ─────────────────────────────────────────
   function enterProjectPicker() {
@@ -1083,6 +1155,12 @@
       return;
     }
 
+    // Order sub-mode: Enter runs /order.
+    if (subMode?.kind === 'order') {
+      if (e.key === 'Enter') { e.preventDefault(); runOrder(); }
+      return;
+    }
+
     // Project picker sub-mode: arrows navigate, Enter switches.
     if (subMode?.kind === 'projectPicker') {
       if (e.key === 'ArrowDown') {
@@ -1222,6 +1300,9 @@
       case 'mergeDuplicates':
         enterMerge();
         break;
+      case 'orderTabs':
+        enterOrder();
+        break;
       case 'sideBySide': {
         await sendMsg({ type: 'splitCurrentTab' });
         close();
@@ -1300,7 +1381,7 @@
         if (area === 'local' && changes.tabosaurusState) {
           tabosaurusState = changes.tabosaurusState.newValue;
           applyTheme(tabosaurusState?.settings);
-          if (subMode?.kind === 'merge') { if (!mergeBusy) renderMerge(); } else updateResults();
+          if (subMode?.kind === 'merge') { if (!mergeBusy) renderMerge(); } else if (subMode?.kind !== 'order') updateResults();
         }
       } catch (e) {
         if (e?.message?.includes('Extension context invalidated')) close();

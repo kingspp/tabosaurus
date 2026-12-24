@@ -1563,6 +1563,29 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         break;
       }
 
+      // Reorder each window's tabs to follow `order` (tab entry ids, as sorted
+      // by the /order panel). Pinned tabs stay first; tabs missing from `order`
+      // go last; ties keep their current order. Tabs never change windows.
+      // Explicit, user-invoked (/order in Spotlight).
+      case 'orderTabs': {
+        const rank = new Map((Array.isArray(msg.order) ? msg.order : []).map((id, i) => [id, i]));
+        const wins = await chrome.windows.getAll({ populate: true });
+        let ordered = 0;
+        for (const w of wins) {
+          if (w.type !== 'normal' || !Array.isArray(w.tabs) || w.tabs.length < 2) continue;
+          const keyOf = t => [t.pinned ? 0 : 1, rank.get(findEntryByLiveId(t.id)?.id) ?? Infinity];
+          const sorted = w.tabs.map((t, i) => ({ t, i, k: keyOf(t) })).sort((a, b) =>
+            a.k[0] - b.k[0] || (a.k[1] === b.k[1] ? 0 : a.k[1] < b.k[1] ? -1 : 1) || a.i - b.i
+          ).map(x => x.t.id);
+          if (sorted.every((id, i) => id === w.tabs[i].id)) continue;
+          try { await chrome.tabs.move(sorted, { windowId: w.id, index: 0 }); ordered++; } catch (e) {
+            console.warn('[Tabosaurus] orderTabs move failed:', e.message);
+          }
+        }
+        sendResponse({ ok: true, windows: ordered });
+        break;
+      }
+
       // ── Project restore ───────────────────────────────────────────────────
       case 'restoreProject': {
         const { projectId } = msg;
