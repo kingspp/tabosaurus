@@ -8,9 +8,16 @@
 (function (root) {
   root.TABOSAURUS_CHANGELOG = [
     {
-      version: '0.3.16',
+      version: '0.3.17',
       date: 'Dec 2026',
       tag: 'Latest',
+      items: [
+        'Merge duplicates in Spotlight now opens a /merge view. It shows your open tabs, lists your "Close on merge" patterns with how many tabs each one matches, and runs the merge from there. Type a pattern and press Enter to save it; press Enter on an empty line to run the merge.',
+      ],
+    },
+    {
+      version: '0.3.16',
+      date: 'Dec 2026',
       items: [
         'Fixed Spotlight arrow keys not working when a page modal, like a Jira ticket, is open. Keys now navigate Spotlight instead of the page behind it.',
       ],

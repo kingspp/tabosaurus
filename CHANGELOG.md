@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.17
+
+- New: Spotlight's "Merge duplicates" command opens a `/merge` view instead of
+  a confirm dialog. It shows open tabs as a grid, lists saved close-on-merge
+  patterns (`mergeCloseUrls`) with the number of tabs each one matches, and
+  runs the merge from the panel. Enter on the input saves a typed regex; Enter
+  on an empty input runs the merge. Invalid regexes are rejected inline.
+- Docs: GitHub Pages site in `docs/` (`index.html`, `site.css`, `site.js`) and
+  README refresh.
+
 ## 0.3.16
 
 - Fix: Spotlight arrow keys now work when a page modal, like a Jira ticket, is
