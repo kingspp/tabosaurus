@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.19
+
+- Fix: Spotlight `/merge` "Close on merge" chips showed `[object Object]` and
+  wrong counts because rules are now `{type, value, enabled}` objects. Chips
+  now show the real pattern text and count matches for every rule type.
+- Fix: the `/merge` color grid highlights exactly the tabs a merge will close
+  (duplicates plus pattern matches) and lists them first.
+- Fix: no more "Extension context invalidated" uncaught error after reloading
+  the extension.
+- Backend: `getDuplicateCount` also returns `closeIds`, computed by the shared
+  `planMerge` helper in `background.js`.
+- Dashboard: the URL rule editor for "Close on merge" and "Sensitive sites"
+  supports Domain, Starts with, Contains, and Regex rules, with a per-rule
+  match count (`countRuleMatches`). Regex rules are validated inline.
+- Tests: `duplicates.test.js` and `sensitive.test.js` cover the new behavior.
+
 ## 0.3.18
 
 - New: Spotlight `/order` command. Shows open tabs as a color herd and reorders
