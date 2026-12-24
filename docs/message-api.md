@@ -19,6 +19,7 @@ Every entry is `chrome.runtime.sendMessage({ type, ...args })` → `{ ok, ... }`
 | `removeTabEntries` | `tabEntryIds` | Delete entries entirely (closing any live tabs). |
 | `openSideBySide` | `tabEntryIds` | Open selected tabs in snapped side-by-side windows. |
 | `mergeWindows` | `windowIds?` | Consolidate the given windows into one (the window with the most tabs is the target, via `chrome.tabs.move`). The dashboard derives `windowIds` from the multi-selected tabs; omitting it merges every normal window. Never targets the sensitive window; sensitive tabs stay in it. |
+| `orderTabs` | `order` | Reorder each window's tabs to follow `order` (tab entry ids, sorted by color in the `/order` panel) via `chrome.tabs.move`. Pinned first, unlisted last; tabs never change windows. |
 | `restoreProject` | `projectId` | Reopen a project's closed tabs (layout / lazy / all-at-once per settings). |
 | `closeSafely` | — | Snapshot every project's window layout, then close all tabs — reopen later intact. |
 | `parkProject` | `projectId` | Snapshot and close just one project's live tabs (entries kept); `restoreProject` reopens them. |

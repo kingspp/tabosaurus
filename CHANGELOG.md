@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.3.19
+
+- Fix: Spotlight `/merge` "Close on merge" chips showed `[object Object]` and
+  wrong counts because rules are now `{type, value, enabled}` objects. Chips
+  now show the real pattern text and count matches for every rule type.
+- Fix: the `/merge` color grid highlights exactly the tabs a merge will close
+  (duplicates plus pattern matches) and lists them first.
+- Fix: no more "Extension context invalidated" uncaught error after reloading
+  the extension.
+- Backend: `getDuplicateCount` also returns `closeIds`, computed by the shared
+  `planMerge` helper in `background.js`.
+- Dashboard: the URL rule editor for "Close on merge" and "Sensitive sites"
+  supports Domain, Starts with, Contains, and Regex rules, with a per-rule
+  match count (`countRuleMatches`). Regex rules are validated inline.
+- Tests: `duplicates.test.js` and `sensitive.test.js` cover the new behavior.
+
+## 0.3.18
+
+- New: Spotlight `/order` command. Shows open tabs as a color herd and reorders
+  each window's tabs by site color, then hostname, with a shuffle animation.
+  Pinned tabs stay first; tabs never change windows. Backed by the new
+  `orderTabs` message.
+- Style: Spotlight search and command icons use the accent color; the
+  sensitive-site command uses a new glyph.
+
+## 0.3.17
+
+- New: Spotlight's "Merge duplicates" command opens a `/merge` view instead of
+  a confirm dialog. It shows open tabs as a grid, lists saved close-on-merge
+  patterns (`mergeCloseUrls`) with the number of tabs each one matches, and
+  runs the merge from the panel. Enter on the input saves a typed regex; Enter
+  on an empty input runs the merge. Invalid regexes are rejected inline.
+- Docs: GitHub Pages site in `docs/` (`index.html`, `site.css`, `site.js`) and
+  README refresh.
+
 ## 0.3.16
 
 - Fix: Spotlight arrow keys now work when a page modal, like a Jira ticket, is

@@ -27,6 +27,7 @@
     } catch (e) {
       if (e?.message?.includes('Extension context invalidated')) {
         close();
+        return {}; // stale page after an extension reload: overlay is closed, nothing to report
       }
       throw e;
     }
@@ -38,8 +39,9 @@
     { glyph: '+',  label: 'New project',               kbd: '',     action: 'newProject'      },
     { glyph: '▦',  label: 'Open dashboard',            kbd: '⌥⇧D', action: 'openDashboard'   },
     { glyph: '⧉',  label: 'Merge duplicate tabs',     kbd: '',     action: 'mergeDuplicates' },
+    { glyph: '⇅',  label: 'Order tabs',               kbd: '',     action: 'orderTabs'       },
     { glyph: '⏻',  label: 'Close everything safely',  kbd: '',     action: 'closeSafely'     },
-    { glyph: '🔒', label: 'Mark this site sensitive', kbd: '',     action: 'toggleSensitiveSite' },
+    { glyph: '⚿',  label: 'Mark this site sensitive', kbd: '',     action: 'toggleSensitiveSite' },
     { glyph: '◉',  label: 'Start Share mode',         kbd: '',     action: 'toggleShareMode'     },
   ];
   // Share-mode label depends on live state, so resolve it at render time.
@@ -134,7 +136,7 @@
       display: flex; align-items: center; gap: 13px;
       padding: 17px 19px; border-bottom: 1px solid var(--border-row); flex: none;
     }
-    .search-glyph { font-size: 19px; color: var(--text-muted); flex: none; }
+    .search-glyph { font-size: 19px; color: var(--accent); flex: none; }
     #query {
       flex: 1; background: transparent; border: none; outline: none;
       color: var(--text); font: 400 16px var(--font);
@@ -237,12 +239,12 @@
       overflow: hidden;
     }
     .hist-icon img { width: 16px; height: 16px; object-fit: contain; display: block; }
-    .hist-icon .fallback { font-size: 13px; color: var(--text-muted); }
+    .hist-icon .fallback { font-size: 13px; color: var(--accent); }
 
     /* google search row */
     .search-icon {
       width: 26px; height: 26px; border-radius: 7px;
-      background: var(--icon-bg); color: var(--text-muted);
+      background: var(--icon-bg); color: var(--accent);
       font-size: 13px; display: flex; align-items: center; justify-content: center; flex: none;
     }
     .search-label { flex: 1; font-size: 14px; color: var(--text-sub); }
@@ -256,7 +258,7 @@
     }
     .cmd-icon {
       width: 26px; height: 26px; border-radius: 7px;
-      background: var(--icon-bg); color: var(--text-muted);
+      background: var(--icon-bg); color: var(--accent);
       font-size: 13px; display: flex; align-items: center; justify-content: center; flex: none;
     }
     .cmd-label { flex: 1; font-size: 14px; color: var(--text-sub); }
@@ -289,6 +291,27 @@
       font: 500 13px var(--mono); color: var(--accent);
       white-space: nowrap; flex: none;
     }
+
+    /* /merge view */
+    .merge-head { display: flex; align-items: center; gap: 10px; padding: 12px 17px 0; }
+    .cmd-pill { font: 600 12px var(--mono); color: var(--accent); background: var(--accent-bg); padding: 3px 9px; border-radius: 6px; }
+    .herd { display: grid; grid-template-columns: repeat(auto-fill, minmax(12px, 1fr)); gap: 4px; padding: 14px 17px; max-height: 170px; overflow: hidden; }
+    .herd i { aspect-ratio: 1; border-radius: 3px; background: var(--c); opacity: .85; transition: opacity .45s ease, transform .45s ease, box-shadow .2s; }
+    .herd i.hit { box-shadow: 0 0 0 1.5px #e24b4a; opacity: 1; }
+    .herd i.fly { transition: transform .9s cubic-bezier(.45,0,.2,1) var(--d); }
+    .herd i.gone { opacity: 0; transform: scale(.2); transition-delay: var(--d); }
+    .rules { padding: 12px 17px 14px; border-top: 1px solid var(--border-row); }
+    .rules-label { font: 500 10px var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 10px; }
+    .rule-list { display: flex; flex-wrap: wrap; gap: 6px; }
+    .rule { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 8px; border-radius: 7px; border: 1px solid rgba(226,75,74,0.35); background: rgba(226,75,74,0.07); font: 500 11.5px var(--mono); color: var(--text-sub); }
+    .rule b { font-weight: 500; font-size: 10.5px; color: #f29aa5; }
+    .rule button { border: 0; background: transparent; color: var(--text-muted); font-size: 14px; line-height: 1; padding: 2px 4px; cursor: pointer; }
+    .rule button:hover { color: var(--text); }
+    .rule-none { font: 500 12px var(--mono); color: var(--text-muted); }
+    .rule-err { font: 500 11px var(--mono); color: #e2606a; min-height: 14px; margin-top: 8px; }
+    .run-btn { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 7px; padding: 5px 11px; background: var(--accent); color: #06231a; font: 600 11.5px var(--mono); cursor: pointer; }
+    .run-btn:disabled { opacity: .35; cursor: default; }
+    @media (prefers-reduced-motion: reduce) { .herd i, .herd i.fly { transition: none; } }
   `;
 
   // ── HTML ──────────────────────────────────────────────────────────────────────
@@ -328,6 +351,19 @@
         <div class="section-label">Commands</div>
         <div id="commands-list"></div>
       </div>
+    </div>
+    <div id="merge-panel" class="hidden">
+      <div class="merge-head"><span class="cmd-pill">/merge</span><span class="flex1"></span><span id="merge-count" class="count"></span></div>
+      <div id="herd" class="herd" aria-hidden="true"></div>
+      <div class="rules">
+        <div class="rules-label">Close on merge · saved patterns</div>
+        <div id="rule-list" class="rule-list"></div>
+        <div id="rule-err" class="rule-err" role="status"></div>
+      </div>
+    </div>
+    <div id="order-panel" class="hidden">
+      <div class="merge-head"><span class="cmd-pill">/order</span><span class="flex1"></span><span id="order-count" class="count"></span></div>
+      <div id="order-herd" class="herd" aria-hidden="true"></div>
     </div>
     <div class="footer-bar">
       <span class="hint"><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
@@ -375,6 +411,10 @@
 
   function exitSubMode() {
     subMode = null;
+    mergeBusy = false;
+    root.getElementById('merge-panel').classList.add('hidden');
+    root.getElementById('order-panel').classList.add('hidden');
+    orderBusy = false;
     const label = root.querySelector('.sub-label');
     if (label) { label.className = 'search-glyph'; label.textContent = '⌕'; }
     const input = root.getElementById('query');
@@ -393,6 +433,171 @@
       '<span id="result-count" class="count"></span>';
     selIdx = 0;
     updateResults();
+  }
+
+  // ── /merge view: herd of tabs, saved close-on-merge patterns, run ───────────
+  let mergeBusy = false, mergeNote = '';
+
+  const HERD_COLORS = ['#3a3b42', '#2684ff', '#632ca6', '#d9822b', '#635bff', '#a259ff', '#5d5e66', '#4a154b', '#3f9e52', '#d9483b', '#2d8cff'];
+  const hostColor = u => {
+    let h = 0, s = u; try { s = new URL(u).hostname; } catch {}
+    for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    return HERD_COLORS[h % HERD_COLORS.length];
+  };
+  const mergeRules = () => tabosaurusState?.settings?.mergeCloseUrls || [];
+  // Rules are {type, value, enabled} objects; mirrors ruleTest in background.js.
+  const testRule = (r, u) => {
+    const v = r.value.toLowerCase(), l = u.toLowerCase();
+    try {
+      if (r.type === 'domain') { const h = new URL(u).hostname.toLowerCase(); return h === v || h.endsWith('.' + v); }
+      if (r.type === 'startswith') return l.startsWith(v);
+      if (r.type === 'contains') return l.includes(v);
+      return new RegExp(r.value).test(u);
+    } catch { return false; }
+  };
+  async function refreshState() {
+    try { tabosaurusState = (await sendMsg({ type: 'getState' })).state; } catch {}
+  }
+
+  function enterMerge() {
+    subMode = { kind: 'merge' };
+    mergeNote = '';
+    const glyph = root.querySelector('.search-glyph');
+    glyph.className = 'sub-label';
+    glyph.textContent = 'Close on merge:';
+    const input = root.getElementById('query');
+    input.value = '';
+    input.placeholder = 'Add a regex, ↵ saves · empty ↵ runs /merge';
+    input.focus();
+    query = '';
+    root.getElementById('results-wrap').classList.add('hidden');
+    root.getElementById('merge-panel').classList.remove('hidden');
+    root.querySelector('.footer-bar').innerHTML =
+      '<span id="merge-status"></span><span class="flex1"></span>' +
+      '<button type="button" class="run-btn" id="merge-run">Run /merge</button>';
+    root.getElementById('merge-run').addEventListener('click', runMerge);
+    renderMerge(true);
+  }
+
+  async function renderMerge(rebuild) {
+    const tabs = Object.values(tabosaurusState?.tabs || {}).filter(t => t.url);
+    const rules = mergeRules();
+    const herd = root.getElementById('herd');
+    const { extraTabs = 0, closeIds = [] } = await sendMsg({ type: 'getDuplicateCount' }) || {};
+    if (subMode?.kind !== 'merge' || mergeBusy) return;
+    const closing = new Set(closeIds); // exactly what the background will close: duplicates + rule matches
+    // Closing tabs go first: the grid is clipped (~270 visible, 500 built), so otherwise they can sit out of view.
+    if (rebuild) herd.innerHTML = [...tabs.filter(t => closing.has(t.id)), ...tabs.filter(t => !closing.has(t.id))].slice(0, 500) // shortcut: herd capped at 500 squares, count label stays exact
+      .map((t, i) => `<i data-id="${esc(t.id)}" style="--c:${hostColor(t.url)};--d:${(i * 37) % 900}ms" title="${esc(t.url)}"></i>`).join('');
+    herd.querySelectorAll('i').forEach(el => el.classList.toggle('hit', !el.classList.contains('gone') && closing.has(el.dataset.id)));
+    root.getElementById('merge-count').textContent = `${tabs.length} tabs`;
+    root.getElementById('rule-list').innerHTML = rules.map((r, i) =>
+      `<span class="rule">${esc(r.value)}<b>${tabs.filter(t => testRule(r, t.url)).length}</b><button type="button" data-rm="${i}" aria-label="Remove pattern ${esc(r.value)}">×</button></span>`
+    ).join('') || '<span class="rule-none">No saved patterns. Merge only removes duplicates.</span>';
+    root.getElementById('merge-status').textContent = extraTabs ? `${extraTabs} tab${extraTabs === 1 ? '' : 's'} to close` : (mergeNote || 'Nothing to merge');
+    root.getElementById('merge-run').disabled = !extraTabs;
+  }
+
+  async function addRule(v) {
+    const err = root.getElementById('rule-err');
+    try { new RegExp(v); } catch { err.textContent = `Not a valid regex: ${v}`; return; }
+    err.textContent = '';
+    if (!mergeRules().some(r => r.type === 'regex' && r.value === v)) await sendMsg({ type: 'updateSettings', settings: { mergeCloseUrls: [...mergeRules(), { type: 'regex', value: v, enabled: true }] } });
+    root.getElementById('query').value = '';
+    await refreshState();
+    renderMerge();
+  }
+
+  async function runMerge() {
+    if (mergeBusy || root.getElementById('merge-run').disabled) return;
+    mergeBusy = true;
+    const from = Object.keys(tabosaurusState.tabs).length;
+    const r = await sendMsg({ type: 'mergeDuplicates' });
+    await refreshState();
+    const left = Object.keys(tabosaurusState.tabs).length;
+    root.querySelectorAll('#herd i').forEach(el => { if (!tabosaurusState.tabs[el.dataset.id]) el.classList.add('gone'); });
+    mergeNote = `Closed ${r?.merged ?? 0}`;
+    root.getElementById('merge-status').textContent = mergeNote;
+    const el = root.getElementById('merge-count'), t0 = performance.now();
+    const step = now => {
+      const p = Math.min(1, (now - t0) / 1100);
+      el.textContent = `${Math.round(from - (from - left) * p)} tabs`;
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+    setTimeout(() => { if (subMode?.kind !== 'merge') return; mergeBusy = false; renderMerge(true); }, 1150);
+  }
+
+  root.getElementById('rule-list').addEventListener('click', async e => {
+    const b = e.target.closest('[data-rm]');
+    if (!b) return;
+    await sendMsg({ type: 'updateSettings', settings: { mergeCloseUrls: mergeRules().filter((_, i) => i !== +b.dataset.rm) } });
+    await refreshState();
+    renderMerge();
+  });
+
+  // ── /order view: the herd, sorted by color with a live shuffle animation ────
+  let orderBusy = false;
+  const hueOf = hex => {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+    const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+    if (d < 0.1) return -1; // greys first
+    const h = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return h * 60;
+  };
+  const hostOf = u => { try { return new URL(u).hostname; } catch { return u; } };
+  // Sort key: color hue, then hostname so same-site tabs sit together.
+  const orderCmp = (a, b) => hueOf(hostColor(a.url)) - hueOf(hostColor(b.url)) || hostOf(a.url).localeCompare(hostOf(b.url));
+  const liveTabs = () => Object.values(tabosaurusState?.tabs || {}).filter(t => t.url && t.liveTabId != null);
+
+  function enterOrder() {
+    subMode = { kind: 'order' };
+    orderBusy = false;
+    const glyph = root.querySelector('.search-glyph');
+    glyph.className = 'sub-label';
+    glyph.textContent = 'Order:';
+    const input = root.getElementById('query');
+    input.value = '';
+    input.placeholder = '↵ runs /order';
+    input.focus();
+    query = '';
+    root.getElementById('results-wrap').classList.add('hidden');
+    root.getElementById('order-panel').classList.remove('hidden');
+    root.querySelector('.footer-bar').innerHTML =
+      '<span id="order-status">Colors are scrambled</span><span class="flex1"></span>' +
+      '<button type="button" class="run-btn" id="order-run">Run /order</button>';
+    root.getElementById('order-run').addEventListener('click', runOrder);
+    const tabs = liveTabs();
+    root.getElementById('order-count').textContent = `${tabs.length} tabs`;
+    root.getElementById('order-herd').innerHTML = tabs.slice(0, 500) // shortcut: herd capped at 500 squares, same as /merge
+      .map(t => `<i data-id="${esc(t.id)}" style="--c:${hostColor(t.url)}" title="${esc(t.url)}"></i>`).join('');
+  }
+
+  async function runOrder() {
+    if (orderBusy) return;
+    orderBusy = true;
+    root.getElementById('order-run').disabled = true;
+    const tabs = liveTabs().sort(orderCmp);
+    // FLIP: remember where each square is, reorder the DOM, then glide each one from old to new.
+    const herd = root.getElementById('order-herd');
+    const els = new Map([...herd.children].map(el => [el.dataset.id, el]));
+    const before = new Map([...els].map(([id, el]) => [id, el.getBoundingClientRect()]));
+    const sorted = tabs.filter(t => els.has(t.id));
+    sorted.forEach(t => herd.appendChild(els.get(t.id)));
+    sorted.forEach((t, i) => {
+      const el = els.get(t.id), a = before.get(t.id), b = el.getBoundingClientRect();
+      el.style.transition = 'none'; // jump to the old spot instantly
+      el.style.transform = `translate(${a.left - b.left}px, ${a.top - b.top}px)`;
+      el.style.setProperty('--d', `${Math.round(i * 900 / sorted.length)}ms`);
+    });
+    herd.getBoundingClientRect(); // commit the start positions
+    sorted.forEach(t => { const el = els.get(t.id); el.style.transition = ''; el.classList.add('fly'); el.style.transform = ''; });
+    root.getElementById('order-status').textContent = 'Sorting…';
+    const r = await sendMsg({ type: 'orderTabs', order: tabs.map(t => t.id) });
+    setTimeout(() => {
+      if (subMode?.kind !== 'order') return;
+      root.getElementById('order-status').textContent = r?.ok ? 'Tabs sorted by color' : 'Could not reorder tabs';
+    }, 1800);
   }
 
   // ── Project picker (Switch project) ─────────────────────────────────────────
@@ -949,6 +1154,22 @@
       return;
     }
 
+    // Merge sub-mode: Enter saves the typed pattern, or runs the merge when empty.
+    if (subMode?.kind === 'merge') {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const v = root.getElementById('query').value.trim();
+        if (v) addRule(v); else runMerge();
+      }
+      return;
+    }
+
+    // Order sub-mode: Enter runs /order.
+    if (subMode?.kind === 'order') {
+      if (e.key === 'Enter') { e.preventDefault(); runOrder(); }
+      return;
+    }
+
     // Project picker sub-mode: arrows navigate, Enter switches.
     if (subMode?.kind === 'projectPicker') {
       if (e.key === 'ArrowDown') {
@@ -1085,13 +1306,12 @@
           exitSubMode();
         });
         break;
-      case 'mergeDuplicates': {
-        const { dupUrls, extraTabs } = await sendMsg({ type: 'getDuplicateCount' });
-        if (extraTabs === 0) { alert('No duplicate tabs found.'); break; }
-        const ok = confirm(`Merge ${extraTabs} duplicate tab entr${extraTabs === 1 ? 'y' : 'ies'} across ${dupUrls} URL${dupUrls === 1 ? '' : 's'}?\n\nThe most recently active copy of each URL will be kept.`);
-        if (ok) { await sendMsg({ type: 'mergeDuplicates' }); close(); }
+      case 'mergeDuplicates':
+        enterMerge();
         break;
-      }
+      case 'orderTabs':
+        enterOrder();
+        break;
       case 'sideBySide': {
         await sendMsg({ type: 'splitCurrentTab' });
         close();
@@ -1170,7 +1390,7 @@
         if (area === 'local' && changes.tabosaurusState) {
           tabosaurusState = changes.tabosaurusState.newValue;
           applyTheme(tabosaurusState?.settings);
-          updateResults();
+          if (subMode?.kind === 'merge') { if (!mergeBusy) renderMerge(); } else if (subMode?.kind !== 'order') updateResults();
         }
       } catch (e) {
         if (e?.message?.includes('Extension context invalidated')) close();

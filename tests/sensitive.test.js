@@ -47,7 +47,7 @@ test('entry.sensitive follows sensitiveUrls regex; invalid patterns are dropped'
   const mock = await boot(setup());
   await send(mock, { type: 'updateSettings', settings: { sensitiveUrls: ['secret\\.example', '(unclosed', '  '] } });
   const s = await getState(mock);
-  assert.deepEqual(s.settings.sensitiveUrls, ['secret\\.example']);
+  assert.deepEqual(s.settings.sensitiveUrls, [{ type: 'regex', value: 'secret\\.example', enabled: true }]);
   assert.equal(s.tabs.s.sensitive, true);
   assert.equal(s.tabs.a.sensitive, false);
 });
@@ -89,9 +89,9 @@ test('marker pushes go to the live tab only when the effective value changes', a
 test('toggleSensitiveSite adds then removes a host pattern; rejects non-http(s)', async () => {
   const mock = await boot(setup());
   const r1 = await send(mock, { type: 'toggleSensitiveSite', url: 'https://secret.example/some/path?q=1' });
-  assert.deepEqual(r1, { ok: true, added: true, pattern: '^https?://secret\\.example/' });
+  assert.deepEqual(r1, { ok: true, added: true, pattern: 'secret.example' });
   let s = await getState(mock);
-  assert.deepEqual(s.settings.sensitiveUrls, ['^https?://secret\\.example/']);
+  assert.deepEqual(s.settings.sensitiveUrls, [{ type: 'domain', value: 'secret.example', enabled: true }]);
   assert.equal(s.tabs.s.sensitive, true);
 
   const r2 = await send(mock, { type: 'toggleSensitiveSite', url: 'https://secret.example/' });

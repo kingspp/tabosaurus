@@ -8,9 +8,33 @@
 (function (root) {
   root.TABOSAURUS_CHANGELOG = [
     {
-      version: '0.3.16',
+      version: '0.3.19',
       date: 'Dec 2026',
       tag: 'Latest',
+      items: [
+        'Fixed the Spotlight /merge view. Your "Close on merge" patterns now show their real text and the correct number of matching tabs, instead of "[object Object]". The color grid highlights exactly the tabs that Merge duplicates will close, and lists them first.',
+        'Fixed an "Extension context invalidated" error that appeared after reloading the extension.',
+        'The "Close on merge" and "Sensitive sites" rule lists now support Domain, Starts with, Contains, and Regex rules, and each rule shows how many open tabs it matches.',
+      ],
+    },
+    {
+      version: '0.3.18',
+      date: 'Dec 2026',
+      items: [
+        'New Spotlight command, "Order tabs". It shows your open tabs as a color grid and sorts each window\'s tabs by site color, then by hostname. Pinned tabs stay first, and tabs never move to another window. Press Enter or "Run /order" to sort.',
+        'Spotlight search and command icons now use the accent color, and the sensitive-site command has a new icon.',
+      ],
+    },
+    {
+      version: '0.3.17',
+      date: 'Dec 2026',
+      items: [
+        'Merge duplicates in Spotlight now opens a /merge view. It shows your open tabs, lists your "Close on merge" patterns with how many tabs each one matches, and runs the merge from there. Type a pattern and press Enter to save it; press Enter on an empty line to run the merge.',
+      ],
+    },
+    {
+      version: '0.3.16',
+      date: 'Dec 2026',
       items: [
         'Fixed Spotlight arrow keys not working when a page modal, like a Jira ticket, is open. Keys now navigate Spotlight instead of the page behind it.',
       ],
