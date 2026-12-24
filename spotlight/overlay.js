@@ -1135,7 +1135,6 @@
       if (subMode) return; // freeform sub-mode owns the input; don't trigger search
       query = input.value; selIdx = 0; updateResults();
     });
-    panel.addEventListener('keydown', handleKey);
 
     mouseHasMoved = false;
     host.addEventListener('mousemove', () => { mouseHasMoved = true; }, { once: true });
@@ -1143,13 +1142,21 @@
     panel.addEventListener('mousedown', e => e.stopPropagation());
     host.addEventListener('mousedown', () => close());
 
-    // Trap all keyboard events at the host boundary (bubble phase) so they
-    // never reach page-level shortcuts (e.g. GitHub label/issue shortcuts).
-    // stopPropagation without preventDefault so the browser still processes
-    // normal character input into the text field.
-    ['keydown', 'keyup', 'keypress'].forEach(type => {
-      host.addEventListener(type, e => e.stopPropagation());
-    });
+    // Trap keyboard events in the window CAPTURE phase so they run before page
+    // modals/focus traps (e.g. Jira ticket dialogs listening on document) see
+    // them. We run the overlay's own handler here, and keep focus on the input
+    // so typing still lands in it. No preventDefault: characters still type.
+    const trapKeys = e => {
+      if (!document.getElementById(OVERLAY_ID)) {
+        ['keydown', 'keyup', 'keypress'].forEach(t => window.removeEventListener(t, trapKeys, true));
+        return;
+      }
+      e.stopImmediatePropagation();
+      if (e.type !== 'keydown') return;
+      if (root.activeElement !== input) input.focus();
+      handleKey(e);
+    };
+    ['keydown', 'keyup', 'keypress'].forEach(t => window.addEventListener(t, trapKeys, true));
 
     // Re-focus the input if the page steals focus while the overlay is open.
     input.addEventListener('blur', () => {
