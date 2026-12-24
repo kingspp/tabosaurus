@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tabosaurus: find any tab in one keystroke</title>
+<meta name="description" content="A free, 100% local Chrome tab manager. Search open tabs, saved tabs, history, and bookmarks together, organize tabs into Projects, and prune the rest.">
+<meta property="og:title" content="Tabosaurus: find any tab in one keystroke">
+<meta property="og:description" content="A free, 100% local Chrome tab manager built around Projects.">
+<meta property="og:image" content="https://kingspp.github.io/tabosaurus/images/landing-hero.png">
+<meta name="theme-color" content="#0b0c0e">
+<link rel="icon" type="image/png" href="images/tabosaurus-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+<script>document.documentElement.classList.add('js')</script>
+</head>
+<body>
+
+<!-- shortcut: "Add to Chrome" links point at the GitHub install steps; swap in the Chrome Web Store URL once the listing is live -->
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="images/tabosaurus-icon.png" alt="">Tabosaurus</a>
+    <nav class="nav-links" aria-label="Main">
+      <a class="hide-sm" href="#projects">Projects</a>
+      <a class="hide-sm" href="#dashboard">Dashboard</a>
+      <a class="hide-sm" href="#share">Share mode</a>
+      <a class="hide-sm" href="#privacy">Privacy</a>
+      <a class="hide-xs" href="https://github.com/kingspp/tabosaurus" target="_blank" rel="noopener">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+        GitHub
+      </a>
+      <a class="btn btn-primary" href="#install">Add to Chrome, free</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+
+  <!-- HERO + live Spotlight -->
+  <section class="hero">
+    <div class="glow" aria-hidden="true"></div>
+    <div class="wrap">
+      <div class="hero-copy">
+        <div class="pill"><span class="dot"></span>100% local · no account · free &amp; open source</div>
+        <h1>Find any tab in<br>one keystroke.</h1>
+        <p class="hero-sub">Your tabs grew into something prehistoric. Tabosaurus searches open tabs, saved tabs, history, and bookmarks together, organizes tabs into Projects, and prunes the rest.</p>
+        <div class="hero-cta">
+          <a class="btn btn-primary btn-lg" href="#install"><img src="images/tabosaurus-icon.png" alt="" width="22" height="22" style="border-radius:6px">Add to Chrome, free</a>
+          <span class="no-touch">or press <span class="keys" data-keys="spotlight"></span> right here</span>
+        </div>
+      </div>
+
+      <div class="spot" id="spot">
+        <label class="spot-search">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <span class="sr-only">Search the demo tabs</span>
+          <input id="spot-input" type="text" autocomplete="off" spellcheck="false" placeholder="Search tabs, projects, commands…" role="combobox" aria-expanded="true" aria-controls="spot-results" aria-autocomplete="list">
+          <kbd>esc</kbd>
+        </label>
+        <div class="spot-results" id="spot-results" role="listbox" aria-label="Results"></div>
+        <div class="spot-foot">
+          <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
+          <span><kbd>↵</kbd> jump to tab</span>
+          <span class="hide-xs"><kbd>/</kbd> commands</span>
+          <span class="grow"></span>
+          <span id="spot-count"></span>
+        </div>
+      </div>
+      <p class="try" style="justify-content:center">This is a live demo with sample tabs. Try <b>kafka jira</b>, <b>stripe</b>, or <b>/</b>.</p>
+    </div>
+  </section>
+
+  <!-- PILLARS -->
+  <section class="section" style="padding-top:clamp(24px,4vw,48px)">
+    <div class="wrap grid-3">
+      <div class="card reveal">
+        <div class="card-ico">⌕</div>
+        <h3>Search everything, instantly</h3>
+        <p>One palette over open tabs, saved tabs, history, and bookmarks. Open tabs rank first, and Enter jumps to the tab you already have instead of opening a duplicate.</p>
+      </div>
+      <div class="card reveal">
+        <div class="card-ico">≡</div>
+        <h3>Organize by project</h3>
+        <p>A Project is an initiative like "Kafka migration" that spans a notebook, a pull request, a cloud console, and a doc. New tabs land in the project you're working in.</p>
+      </div>
+      <div class="card reveal">
+        <div class="card-ico">⊖</div>
+        <h3>Prune the junk</h3>
+        <p>Tabs you keep returning to are saved. One-off browsing is discarded when you close it, so your saved tabs never become a graveyard of stale links.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- PROJECTS / SIDEBAR -->
+  <section class="section" id="projects">
+    <div class="wrap split">
+      <div class="reveal">
+        <div class="eyebrow">The sidebar</div>
+        <h2 class="h2">Your projects beside every page.</h2>
+        <p class="lede">Open Chrome's side panel and pick Tabosaurus. A "Working in" banner shows where new tabs land, and a tab opened from a link joins its opener's project. Click a project to see its tabs, jump to one, or open them all.</p>
+        <p class="try">Try it: pick a project, then open a new tab or follow a link.</p>
+      </div>
+      <div class="frame reveal">
+        <div class="frame-bar">
+          <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="grow"></span>
+          <div class="seg" role="group" aria-label="Sidebar theme">
+            <button type="button" data-theme="dark" aria-pressed="true">Dark</button>
+            <button type="button" data-theme="light" aria-pressed="false">Light</button>
+          </div>
+        </div>
+        <div class="rail-demo">
+          <div class="page">
+            <div class="page-tabs" id="page-tabs"></div>
+            <div class="page-hint" id="page-hint"></div>
+          </div>
+          <div class="rail" id="rail">
+            <div class="rail-head"><img src="images/tabosaurus-icon.png" alt="">Tabosaurus</div>
+            <div class="working" id="working"></div>
+            <div class="rail-label">Projects</div>
+            <div id="proj-list"></div>
+            <div class="rail-actions">
+              <button type="button" class="btn btn-ghost" id="new-tab">+ New tab</button>
+              <button type="button" class="btn btn-ghost" id="follow-link">↳ Follow a link</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DASHBOARD -->
+  <section class="section" id="dashboard">
+    <div class="wrap split rev">
+      <div class="reveal">
+        <div class="eyebrow">The dashboard</div>
+        <h2 class="h2">Cleanup at scale.</h2>
+        <p class="lede">Review the Inbox, multi-select to move or close tabs, and merge duplicates, including near-duplicates that differ only by <code>#anchor</code> or a trailing slash. Group by name, kind, domain, date, window, or how often you open them.</p>
+        <p class="try">Try it: merge the duplicates, regroup, or select tabs and close them.</p>
+      </div>
+      <div class="frame reveal" id="dash">
+        <div class="dash-bar">
+          <span class="dash-title">Inbox</span>
+          <span class="dash-sub" id="dash-sub"></span>
+          <span class="grow"></span>
+          <div class="seg" role="group" aria-label="Group tabs by">
+            <button type="button" data-group="none" aria-pressed="false">None</button>
+            <button type="button" data-group="domain" aria-pressed="true">Domain</button>
+            <button type="button" data-group="kind" aria-pressed="false">Kind</button>
+          </div>
+        </div>
+        <div class="dash-list" id="dash-list"></div>
+        <div class="dash-foot">
+          <span id="dash-status"></span>
+          <span class="grow"></span>
+          <button type="button" class="btn btn-ghost" id="dash-merge">Merge duplicates</button>
+          <button type="button" class="btn btn-ghost btn-danger" id="dash-close" disabled>Close selected</button>
+          <button type="button" class="btn btn-ghost" id="dash-reset" hidden>Reset</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- STATS -->
+  <section class="section" id="stats">
+    <div class="wrap">
+      <div class="eyebrow reveal">Stats</div>
+      <h2 class="h2 reveal">Watch the herd shrink.</h2>
+      <p class="lede reveal">The Stats page compares how many tabs you'd have open without Tabosaurus with how many are actually open. These numbers come from the author's own browser.</p>
+      <div class="stats">
+        <div class="stat reveal"><div class="stat-n"><span class="was" data-count="1014">1014</span> <span class="arrow">→</span> <span data-count="18">18</span></div><div class="stat-l">tabs tracked vs actually open</div></div>
+        <div class="stat reveal"><div class="stat-n">~<span data-count="77.8" data-dec="1">77.8</span> GB</div><div class="stat-l">memory freed (est. 80 MB per closed tab)</div></div>
+        <div class="stat reveal"><div class="stat-n"><span data-count="3420">3420</span></div><div class="stat-l">duplicate tabs merged</div></div>
+      </div>
+      <img class="shot reveal" src="images/stats.png" alt="Tabosaurus Stats page from real use: 1014 tabs tracked, 18 actually open, about 77.8 GB freed, 3420 duplicates merged" loading="lazy">
+    </div>
+  </section>
+
+  <!-- SHARE MODE -->
+  <section class="section" id="share">
+    <div class="wrap split">
+      <div class="reveal">
+        <div class="live-pill"><span class="dot"></span>LIVE</div>
+        <h2 class="h2">Share your screen without the scramble.</h2>
+        <p class="lede">Mark a Project or a site as sensitive and its tabs get a red favicon. Before a call, start Share mode: sensitive tabs disappear from everything Tabosaurus shows.</p>
+        <ul class="points">
+          <li><span><b>Red favicon</b> on every sensitive tab, so you can tell at a glance.</span></li>
+          <li><span><b>Sensitive window</b> (optional): sensitive tabs move into their own window.</span></li>
+          <li><span><b>Share mode</b> minimizes that window behind a curtain tab, puts a LIVE badge on the toolbar icon, and hides sensitive tabs from Spotlight, the sidebar, the dashboard, and history and bookmark search.</span></li>
+        </ul>
+      </div>
+      <div class="frame share reveal" id="share-demo">
+        <div class="frame-bar">
+          <span class="tb-icon" title="Toolbar icon"><img src="images/tabosaurus-icon.png" alt=""><span class="badge">LIVE</span></span>
+          <span class="grow">Spotlight</span>
+          <button type="button" class="switch" id="share-toggle" role="switch" aria-checked="false"><span class="track"></span><span id="share-label">Share mode off</span></button>
+        </div>
+        <div class="share-list" id="share-list"></div>
+        <div class="curtain">▮ Sensitive window minimized behind a curtain tab</div>
+        <div class="share-note" id="share-note"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SMALL THINGS -->
+  <section class="section">
+    <div class="wrap">
+      <h2 class="h2 reveal">The small things that add up.</h2>
+      <p class="lede reveal">The defaults are opinionated, and most of them are toggles in Settings.</p>
+      <div class="tiles">
+        <div class="tile reveal"><div class="tile-ico">⏸</div><h3>Park a project</h3><p>Close only one project's tabs and keep its window layout. Restore it later as it was.</p></div>
+        <div class="tile reveal"><div class="tile-ico">⏻</div><h3>Close everything safely</h3><p>Snapshot every window, close all tabs, and reopen them intact later.</p></div>
+        <div class="tile reveal"><div class="tile-ico">☾</div><h3>Light on memory</h3><p>Restored background tabs stay unloaded until you click them.</p></div>
+        <div class="tile reveal"><div class="tile-ico mono">/</div><h3>Command mode</h3><p>Type <code>/</code> in Spotlight to merge duplicates, switch project, start Share mode, and more.</p></div>
+        <div class="tile reveal"><div class="tile-ico mono">1–5</div><h3>Numbered jumps</h3><p>Turn on number badges, then press 1–5 to open a result.</p></div>
+        <div class="tile reveal"><div class="tile-ico">▣</div><h3>Merge windows</h3><p>Pick tabs from several windows and fold those windows into one.</p></div>
+        <div class="tile reveal"><div class="tile-ico">◷</div><h3>Load time saved</h3><p>Stats track how much load time restores saved you.</p></div>
+        <div class="tile reveal"><div class="tile-ico">⇅</div><h3>Backup &amp; restore</h3><p>Export everything to JSON, then import it to replace or merge.</p></div>
+        <div class="tile reveal"><div class="tile-ico">●</div><h3>Project pill</h3><p>A small on-page pill shows which project the current tab belongs to.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SHORTCUTS -->
+  <section class="section" id="shortcuts">
+    <div class="wrap split" style="align-items:start">
+      <div class="reveal">
+        <div class="eyebrow">Keyboard</div>
+        <h2 class="h2">Never reach for the mouse.</h2>
+        <p class="lede">Change any of these at <code>chrome://extensions/shortcuts</code>.</p>
+        <div class="seg" role="group" aria-label="Keyboard layout">
+          <button type="button" data-os="mac" aria-pressed="false">Mac</button>
+          <button type="button" data-os="win" aria-pressed="false">Windows / Linux</button>
+        </div>
+      </div>
+      <table class="keys-table reveal">
+        <tbody>
+          <tr data-row="spotlight"><td>Open Spotlight</td><td data-keys="spotlight"></td></tr>
+          <tr><td>Open dashboard</td><td data-keys="dashboard"></td></tr>
+          <tr><td>Next project</td><td data-keys="next"></td></tr>
+          <tr><td>Previous project</td><td data-keys="prev"></td></tr>
+          <tr><td>Toggle Share mode</td><td><span class="unset">not set by default</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- PRIVACY -->
+  <section class="section" id="privacy">
+    <div class="wrap">
+      <div class="trust reveal">
+        <div class="lock"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#48d49a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="9" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg></div>
+        <h2 class="h2">Local-first, always.</h2>
+        <p class="lede">Tab URLs, titles, and content never leave your machine. Everything is stored in <code>chrome.storage.local</code>. There's nothing to sync, nothing to leak, and nothing to log in to.</p>
+        <div class="chips"><span>No server</span><span>No cloud sync</span><span>No account</span><span>No analytics</span><span>Free &amp; open source</span></div>
+        <details>
+          <summary>What each permission is for</summary>
+          <ul class="perm">
+            <li><code>tabs</code><code>windows</code> read and arrange your tabs</li>
+            <li><code>storage</code> keep state on your machine</li>
+            <li><code>sidePanel</code> the sidebar</li>
+            <li><code>commands</code> keyboard shortcuts</li>
+            <li><code>history</code><code>bookmarks</code> Spotlight search</li>
+            <li><code>scripting</code><code>activeTab</code> + all sites: show Spotlight and the project pill on the page you're on</li>
+          </ul>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- INSTALL -->
+  <section class="section" id="install">
+    <div class="wrap">
+      <div class="eyebrow reveal">Install</div>
+      <h2 class="h2 reveal">Running in under a minute.</h2>
+      <p class="lede reveal">Tabosaurus isn't on the Chrome Web Store yet. Load it from source:</p>
+      <ol class="steps">
+        <li class="reveal"><b>Get the code</b>Download or clone the repository.<br><a class="copy" href="https://github.com/kingspp/tabosaurus/archive/refs/heads/main.zip">⇣ Download ZIP</a></li>
+        <li class="reveal"><b>Open extensions</b>Go to the address below and turn on <b>Developer mode</b> (top right).<br><button type="button" class="copy" data-copy="chrome://extensions">chrome://extensions <span>⧉</span></button></li>
+        <li class="reveal"><b>Load unpacked</b>Click <b>Load unpacked</b> and select the repository folder.</li>
+        <li class="reveal"><b>Pin it</b>Pin Tabosaurus to the toolbar. The icon opens the dashboard; the side panel hosts the sidebar.</li>
+      </ol>
+      <p class="try">More detail in <a href="https://github.com/kingspp/tabosaurus/blob/main/INSTALL.md" target="_blank" rel="noopener">INSTALL.md</a>.</p>
+    </div>
+  </section>
+
+  <!-- CLOSING -->
+  <section class="section closing">
+    <div class="wrap">
+      <h2>Tame the tab graveyard.</h2>
+      <a class="btn btn-primary btn-lg" href="#install"><img src="images/tabosaurus-icon.png" alt="" width="22" height="22" style="border-radius:6px">Add to Chrome, free</a>
+      <p>Free and open source. No sign-up.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="images/tabosaurus-icon.png" alt="">Tabosaurus <small>100% local tab manager</small></a>
+    <nav aria-label="Footer">
+      <a href="https://github.com/kingspp/tabosaurus" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/kingspp/tabosaurus/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
+      <a href="https://github.com/kingspp/tabosaurus/blob/main/docs/architecture.md" target="_blank" rel="noopener">Docs</a>
+      <a href="https://github.com/kingspp/tabosaurus/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+    </nav>
+  </div>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="site.js"></script>
+</body>
+</html>
