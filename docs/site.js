@@ -49,6 +49,7 @@
     { t: 'Consumer lag · prod overview', u: 'app.datadoghq.com/dashboard/lag', k: 'tab', s: 'open', p: 'Kafka migration', f: ['D', '#632ca6'] },
     { t: 'PLAT-88 · Rate limiter · Jira', u: 'acme.atlassian.net/jira/browse/PLAT-88', k: 'tab', s: 'saved', p: 'Platform API', f: ['J', '#2684ff'] },
     { t: 'GET /v2/orders · API spec', u: 'platform.acme.dev/docs/orders', k: 'tab', s: 'open', p: 'Platform API', f: ['S', '#3f9e52'] },
+    { t: 'MSK · Cluster kafka-prod · Metrics', u: 'console.aws.amazon.com/msk/home#/clusters', k: 'tab', s: 'saved', p: 'AWS infra', f: ['A', '#d9822b'] },
     { t: 'Orders ETL · Databricks job', u: 'dbc-1a2b.cloud.databricks.com/jobs/481', k: 'tab', s: 'open', p: 'Databricks ETL', f: ['D', '#d9483b'] },
     { t: 'Checkout redesign · Figma', u: 'figma.com/file/k3p/checkout', k: 'tab', s: 'open', p: 'Design review', f: ['F', '#a259ff'] },
     { t: 'Stripe Status', u: 'status.stripe.com', k: 'bookmark' },
@@ -56,11 +57,12 @@
     { t: 'AWS Health Dashboard', u: 'health.aws.amazon.com', k: 'bookmark' },
     { t: 'Stripe Pricing · Transparent per-transaction', u: 'stripe.com/pricing', k: 'history', ago: '2d ago' },
     { t: 'Cooperative rebalancing in Kafka', u: 'confluent.io/blog/cooperative-rebalancing', k: 'history', ago: '5d ago' },
+    { t: 'AWS Pricing Calculator', u: 'calculator.aws/#/estimate', k: 'history', ago: '3d ago' },
     { t: 'Hacker News', u: 'news.ycombinator.com', k: 'history', ago: '1h ago' },
   ];
   const COMMANDS = [
-    { t: 'Merge duplicates', d: 'Close duplicate tabs, keep one of each', run: () => { go('#dashboard'); setTimeout(dashMerge, 500); } },
-    { t: 'Switch project', d: 'Make the next project the one you work in', run: () => { go('#projects'); nextProject(); } },
+    { t: 'Merge duplicate tabs', d: 'Keep one of each, close tabs matching your saved patterns', run: () => { go('#merge'); setTimeout(runMerge, 700); } },
+    { t: 'Switch project', d: 'Make the next project the one you work in', run: () => toast('Now working in AWS infra. New tabs land there.') },
     { t: 'Start Share mode', d: 'Hide sensitive tabs before a call', run: () => { go('#share'); setShare(true); } },
     { t: 'Park this project', d: 'Close its tabs, keep the window layout', run: () => toast('Parked Kafka migration. Restore it any time.') },
     { t: 'Close everything safely', d: 'Snapshot every window, then close all tabs', run: () => toast('Snapshot saved. Every window can be reopened intact.') },
@@ -83,6 +85,18 @@
     return out + (open ? '</mark>' : '');
   }
 
+  // Spotlight's order: open tabs, saved tabs, bookmarks, history
+  const SOURCES = [
+    ['open', 'Open tabs', 'Jumps to the tab you already have'],
+    ['saved', 'Saved tabs', 'Reopens it in its project'],
+    ['bookmark', 'Bookmarks', 'Opens it in a new tab'],
+    ['history', 'History', 'Opens it in a new tab'],
+  ];
+  // Each word matches on its own, against title, URL, or project name
+  const hit = (it, words) => words.every(w => (it.t + ' ' + it.u + ' ' + (it.p || '')).toLowerCase().includes(w));
+  const score = (it, words) => (it.p === CURRENT ? 2 : 0) + (words.some(w => it.t.toLowerCase().includes(w)) ? 1 : 0);
+  const bySource = (key, words) => ITEMS.filter(it => (it.s || it.k) === key && hit(it, words)).sort((a, b) => score(b, words) - score(a, words));
+
   function search(q) {
     const raw = q.trim().toLowerCase();
     if (raw.startsWith('/')) {
@@ -90,30 +104,15 @@
       return { cmd: true, groups: [['Commands', COMMANDS.filter(x => x.t.toLowerCase().includes(c))]] };
     }
     const words = raw.split(/\s+/).filter(Boolean);
-    // Each word matches on its own, against title, URL, or project name
-    const hit = it => words.every(w => (it.t + ' ' + it.u + ' ' + (it.p || '')).toLowerCase().includes(w));
-    const score = it => (it.s === 'open' ? 4 : 0) + (it.p === CURRENT ? 2 : 0) + (words.some(w => it.t.toLowerCase().includes(w)) ? 1 : 0);
-    if (!words.length) {
-      const recent = ITEMS.filter(i => i.s === 'open').sort((a, b) => score(b) - score(a)).slice(0, 7);
-      return { words, groups: [['Recent tabs', recent]] };
-    }
-    const m = ITEMS.filter(hit);
-    return {
-      words,
-      groups: [
-        ['Tabs', m.filter(i => i.k === 'tab').sort((a, b) => score(b) - score(a))],
-        ['Bookmarks', m.filter(i => i.k === 'bookmark')],
-        ['History', m.filter(i => i.k === 'history')],
-      ].filter(g => g[1].length),
-    };
+    // With no query, show a few of each source so all four are visible
+    return { words, groups: SOURCES.map(([key, name], i) => [name, bySource(key, words).slice(0, words.length ? Infinity : [3, 1, 1, 1][i])]).filter(g => g[1].length) };
   }
 
   function renderSpot() {
     const r = search(input.value), w = r.words || [];
     rows = []; let html = '';
     for (const [name, items] of r.groups) {
-      const n = name === 'Tabs' ? ` · ${items.length} match` : '';
-      html += `<div class="spot-group" role="presentation">${name}${n}</div>`;
+      html += `<div class="spot-group" role="presentation">${name}</div>`;
       for (const it of items) {
         const id = 'sr' + rows.length;
         rows.push(it);
@@ -129,8 +128,7 @@
       }
     }
     list.innerHTML = html || `<div class="spot-empty">No matches in the sample tabs. Try kafka, stripe, or /.</div>`;
-    const tabs = rows.filter(x => x.k === 'tab').length;
-    count.textContent = r.cmd ? `${rows.length} commands` : `${tabs} tab${tabs === 1 ? '' : 's'}`;
+    count.textContent = r.cmd ? `${rows.length} command${rows.length === 1 ? '' : 's'}` : `${rows.length} result${rows.length === 1 ? '' : 's'}`;
     select(0);
   }
 
@@ -192,53 +190,22 @@
     }
   }
   renderSpot();
-  if (autoOn) autoTimer = setTimeout(() => autoType(['stripe', 'kafka jira', '/']), 900);
+  if (autoOn) autoTimer = setTimeout(() => autoType(['stripe', 'kafka jira', '/merge']), 900);
 
-  // ── Sidebar demo ──
-  const RAIL = {
-    'Inbox': [['Hacker News', 'Y', '#ff6600'], ['Weather · Boston', 'W', '#3a8df0']],
-    'Kafka migration': [['PR #2841 · Migrate consumer groups', 'G', '#3a3b42'], ['kafka-rebalance · Notebook', 'D', '#d9483b'], ['STRM-219 · Rebalance timeouts', 'J', '#2684ff'], ['Consumer lag · prod', 'D', '#632ca6']],
-    'AWS infra': [['IAM · Roles', 'A', '#d9822b'], ['MSK · kafka-prod', 'A', '#d9822b'], ['CloudWatch · alarms', 'A', '#d9822b']],
-    'Databricks ETL': [['Orders ETL · job 481', 'D', '#d9483b'], ['Unity Catalog · orders', 'D', '#d9483b']],
-    'Platform API': [['GET /v2/orders · spec', 'S', '#3f9e52'], ['PLAT-88 · Rate limiter', 'J', '#2684ff']],
-    'Design review': [['Checkout redesign · Figma', 'F', '#a259ff']],
-  };
-  const LINKS = {
-    'Kafka migration': ['KIP-848 · Consumer rebalance protocol', 'K', '#3a3b42'],
-    'AWS infra': ['MSK pricing · AWS', 'A', '#d9822b'],
-    'Databricks ETL': ['Delta Lake · MERGE INTO docs', 'D', '#d9483b'],
-    'Platform API': ['RFC 9110 · HTTP semantics', 'R', '#5d5e66'],
-    'Design review': ['Checkout · prototype', 'F', '#a259ff'],
-    'Inbox': ['Show HN thread', 'Y', '#ff6600'],
-  };
-  const projNames = Object.keys(RAIL);
-  let active = 'Kafka migration', newTabs = 0;
-  function renderRail() {
-    $('#working').style.setProperty('--c', P[active]);
-    $('#working').innerHTML = `<span class="sw" style="width:8px;height:8px;border-radius:3px;background:${P[active]}"></span>Working in <b>${esc(active)}</b>`;
-    $('#proj-list').innerHTML = projNames.map(n => {
-      const tabs = RAIL[n], on = n === active;
-      const shown = tabs.slice(-5);
-      const sub = on ? `<div class="proj-tabs">${tabs.length > 5 ? `<div class="proj-tab">+${tabs.length - 5} more</div>` : ''}${shown.map(([t, l, c]) => `<div class="proj-tab">${fav(l, c)}${esc(t)}</div>`).join('')}</div>` : '';
-      return `<button type="button" class="proj" style="--c:${P[n]}" data-p="${esc(n)}" aria-pressed="${on}"><span class="sw"></span>${esc(n)}<span class="n">${tabs.length}</span></button>${sub}`;
+  // ── Search order demo ──
+  const orderEl = $('#order');
+  let orderQ = 'stripe';
+  function renderOrder() {
+    const words = [orderQ];
+    orderEl.innerHTML = SOURCES.map(([key, name, action], i) => {
+      const items = bySource(key, words);
+      const rowsHtml = items.map((it, j) => `<div class="lane-row" style="animation-delay:${i * 280 + j * 70}ms">${it.f ? fav(it.f[0], it.f[1]) : `<span class="fav ghost">${key === 'bookmark' ? '★' : '↺'}</span>`}<span>${hl(it.t, words)}</span></div>`).join('');
+      return `<li class="lane lane-${key}" style="animation-delay:${i * 280}ms"><div class="lane-h"><span class="lane-n">${i + 1}</span>${name}<span class="lane-c">${items.length}</span></div><div class="lane-d">↵ ${action}</div>${rowsHtml || '<div class="lane-row none">No match</div>'}</li>`;
     }).join('');
-    const tabs = RAIL[active];
-    $('#page-tabs').innerHTML = tabs.slice(-6).map(([t, l, c]) => `<span class="page-tab">${fav(l, c)}<span>${esc(t)}</span></span>`).join('');
-    $('#page-hint').textContent = `New tabs land in ${active}.`;
+    $$('[data-q]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.q === orderQ)));
   }
-  function nextProject() { active = projNames[(projNames.indexOf(active) + 1) % projNames.length]; renderRail(); }
-  $('#proj-list').addEventListener('click', e => { const b = e.target.closest('.proj'); if (b) { active = b.dataset.p; renderRail(); } });
-  $('#new-tab').addEventListener('click', () => { RAIL[active].push([`New Tab ${++newTabs}`, '+', '#5d5e66']); renderRail(); toast(`New tab added to ${active}.`); });
-  $('#follow-link').addEventListener('click', () => {
-    const [t, l, c] = LINKS[active], opener = RAIL[active][RAIL[active].length - 1];
-    RAIL[active].push([t, l, c]); renderRail();
-    toast(`Opened from "${opener[0]}". It joined ${active}.`);
-  });
-  $$('[data-theme]').forEach(b => b.addEventListener('click', () => {
-    $('#rail').classList.toggle('light', b.dataset.theme === 'light');
-    $$('[data-theme]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-  }));
-  renderRail();
+  $$('[data-q]').forEach(b => b.addEventListener('click', () => { orderQ = b.dataset.q; renderOrder(); }));
+  renderOrder();
 
   // ── Dashboard demo ──
   const INBOX = [
@@ -304,6 +271,71 @@
   $$('[data-group]').forEach(b => b.addEventListener('click', () => { group = b.dataset.group; renderDash(); }));
   resetDash(); renderDash();
 
+  // ── /merge demo ──
+  const DEFAULT_RULES = ['^chrome://newtab', 'zoom\\.us/j/', 'accounts\\.google\\.com/signin'];
+  const HERD_POOL = [
+    ['https://github.com/acme/streams/pull/2841', '#3a3b42'], ['https://github.com/acme/streams/issues/903', '#3a3b42'], ['https://github.com/acme/streams/issues/911', '#3a3b42'],
+    ['https://acme.atlassian.net/jira/browse/STRM-219', '#2684ff'], ['https://acme.atlassian.net/jira/browse/PLAT-88', '#2684ff'], ['https://acme.atlassian.net/wiki/spaces/ENG/runbook', '#2684ff'],
+    ['https://app.datadoghq.com/dashboard/lag', '#632ca6'], ['https://dbc-1a2b.cloud.databricks.com/jobs/481', '#d9483b'], ['https://dbc-1a2b.cloud.databricks.com/notebooks/kafka-rebalance', '#d9483b'],
+    ['https://console.aws.amazon.com/iam/home', '#d9822b'], ['https://console.aws.amazon.com/msk/home', '#d9822b'], ['https://dashboard.stripe.com/payments', '#635bff'],
+    ['https://stripe.com/docs/api', '#635bff'], ['https://figma.com/file/k3p/checkout', '#a259ff'], ['https://notion.so/acme/migration-plan', '#5d5e66'],
+    ['https://acme.slack.com/archives/C04X', '#4a154b'], ['https://kafka.apache.org/documentation', '#5d5e66'], ['https://platform.acme.dev/docs/orders', '#3f9e52'],
+  ];
+  const HERD_JUNK = [n => ['chrome://newtab/', '#2a2b31'], n => [`https://zoom.us/j/88${1000 + n}`, '#2d8cff'], n => [`https://accounts.google.com/signin/v2?flow=${n}`, '#4285f4']];
+  let herd, rules, mergedOnce;
+  function resetHerd() {
+    let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647; // fixed seed: same herd every visit
+    herd = Array.from({ length: 320 }, (_, n) => {
+      const [u, c] = rnd() < 0.2 ? HERD_JUNK[Math.floor(rnd() * 3)](n) : HERD_POOL[Math.floor(rnd() * HERD_POOL.length)];
+      const r = rnd();
+      return { u: u + (u.startsWith('https') ? (r < 0.25 ? '#overview' : r < 0.4 ? '/' : '') : ''), c, gone: false, delay: Math.round(rnd() * 900) };
+    });
+    rules = rules || [...DEFAULT_RULES]; mergedOnce = false;
+    $('#herd').innerHTML = herd.map((t, i) => `<i style="--c:${t.c};--d:${t.delay}ms" data-i="${i}" title="${esc(t.u)}"></i>`).join('');
+    renderRules();
+  }
+  const matcher = () => { const res = rules.map(r => new RegExp(r)); return u => res.some(r => r.test(u)); };
+  function renderRules() {
+    const m = matcher(), live = herd.filter(t => !t.gone), rest = live.filter(t => !m(t.u));
+    $('#rule-list').innerHTML = rules.map((r, i) => `<span class="rule"><code>${esc(r)}</code><span class="rule-n">${live.filter(t => new RegExp(r).test(t.u)).length}</span><button type="button" data-rm="${i}" aria-label="Remove pattern ${esc(r)}">×</button></span>`).join('') || '<span class="rule-none">No saved patterns. Merge only removes duplicates.</span>';
+    $$('#herd i').forEach(el => el.classList.toggle('hit', !herd[el.dataset.i].gone && m(herd[el.dataset.i].u)));
+    $('#merge-count').textContent = `${live.length} tabs open`;
+    $('#merge-status').textContent = mergedOnce ? $('#merge-status').textContent : `${rest.length - new Set(rest.map(t => norm(t.u))).size} duplicates · ${live.length - rest.length} match a pattern`;
+    $('#merge-reset').hidden = !mergedOnce;
+  }
+  function runMerge() {
+    const m = matcher(), seen = new Set();
+    let dup = 0, pat = 0;
+    for (const t of herd) {
+      if (t.gone) continue;
+      if (m(t.u)) { t.gone = true; pat++; continue; } // saved patterns close outright, no dedupe
+      const k = norm(t.u);
+      if (seen.has(k)) { t.gone = true; dup++; } else seen.add(k);
+    }
+    if (!dup && !pat) { toast('Nothing left to merge.'); return; }
+    const left = herd.filter(t => !t.gone).length, from = left + dup + pat, el = $('#merge-count'), t0 = performance.now();
+    $$('#herd i').forEach(i => { if (herd[i.dataset.i].gone) i.classList.add('gone'); });
+    const step = now => { const p = Math.min(1, (now - t0) / 1100); el.textContent = `${Math.round(from - (from - left) * p)} tabs open`; if (p < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+    mergedOnce = true;
+    $('#merge-status').textContent = `Closed ${dup + pat}: ${dup} duplicates, ${pat} matched a pattern`;
+    setTimeout(renderRules, reduced ? 0 : 1150);
+    toast(`/merge closed ${dup + pat} tabs. ${left} left.`);
+  }
+  $('#rule-add').addEventListener('submit', e => {
+    e.preventDefault();
+    const v = $('#rule-input').value.trim();
+    // Same rule as the extension: patterns that don't compile are not saved
+    try { if (!v) return; new RegExp(v); } catch { $('#rule-err').textContent = `Not a valid regex: ${v}`; return; }
+    $('#rule-err').textContent = '';
+    if (!rules.includes(v)) rules.push(v);
+    $('#rule-input').value = ''; renderRules();
+  });
+  $('#rule-list').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b) { rules.splice(+b.dataset.rm, 1); renderRules(); } });
+  $('#merge-run').addEventListener('click', runMerge);
+  $('#merge-reset').addEventListener('click', resetHerd);
+  resetHerd();
+
   // ── Share mode demo ──
   const SHARE = [
     ['PR #2841 · Migrate consumer groups', 'Kafka migration', 'G', '#3a3b42', false],
@@ -320,7 +352,7 @@
     $('#share-toggle').setAttribute('aria-checked', String(on));
     $('#share-label').textContent = on ? 'Share mode on' : 'Share mode off';
     $('#share-note').textContent = on
-      ? `${sensitiveCount} sensitive tabs hidden from Spotlight, the sidebar, and the dashboard.`
+      ? `${sensitiveCount} sensitive tabs hidden from Spotlight and the dashboard.`
       : 'Red favicons mark sensitive tabs. Turn on Share mode before a call.';
   }
   $('#share-toggle').addEventListener('click', () => setShare($('#share-toggle').getAttribute('aria-checked') !== 'true'));
@@ -348,6 +380,7 @@
     const io = new IntersectionObserver(es => es.forEach(e => {
       if (!e.isIntersecting) return;
       e.target.classList.add('in');
+      if (e.target === orderEl) renderOrder(); // replay the cascade once it's visible
       $$('[data-count]', e.target).forEach(countUp);
       io.unobserve(e.target);
     }), { threshold: 0.15 });
