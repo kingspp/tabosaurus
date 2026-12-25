@@ -145,3 +145,6 @@ vite.config.ts.timestamp-*
 *.vscode
 *.DS_Store
 *.idea/
+
+# Knowledge-graph experiment: exported history and generated graphs are personal data
+experiments/knowledge-graph/data/

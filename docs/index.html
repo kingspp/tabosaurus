@@ -25,7 +25,8 @@
     <nav class="nav-links" aria-label="Main">
       <a class="hide-sm" href="#search">/search</a>
       <a class="hide-sm" href="#merge">/merge</a>
-      <a class="hide-sm" href="#share">/share</a>
+      <a class="hide-sm" href="#share">/privacy</a>
+      <a class="hide-sm" href="#organize">/organize</a>
       <a class="hide-sm" href="#stats">/stat</a>
       <a class="hide-sm" href="#privacy">Privacy</a>
       <a class="hide-xs" href="https://github.com/kingspp/tabosaurus" target="_blank" rel="noopener">
@@ -70,6 +71,49 @@
         </div>
       </div>
       <p class="try" style="justify-content:center">This is a live demo with sample tabs. Try <b>stripe</b>, <b>kafka jira</b>, or <b>/merge</b>.</p>
+    </div>
+  </section>
+
+  <!-- BEFORE / AFTER -->
+  <section class="section" id="compare" style="padding-top:clamp(24px,4vw,48px)">
+    <div class="wrap">
+      <div class="eyebrow reveal">Before / after</div>
+      <h2 class="h2 reveal">Same tabs. A very different screen.</h2>
+      <div class="vs">
+        <figure class="vs-col reveal">
+          <div class="br br-bad">
+            <div class="br-top" aria-hidden="true"><span class="lights"><i></i><i></i><i></i></span><div class="br-strip" id="vs-strip"></div></div>
+            <div class="br-url"><span class="br-nav">←&nbsp;→&nbsp;↻</span><span class="br-omni">Which one was the Stripe dashboard?</span></div>
+            <div class="br-page" aria-hidden="true"><i></i><i></i><i></i></div>
+          </div>
+          <figcaption>
+            <div class="vs-h bad">Without Tabosaurus</div>
+            <ul class="vs-list bad">
+              <li><b>48 tabs</b> crammed into the tab strip, titles gone</li>
+              <li><b><span id="vs-checked">0</span> tabs clicked</b> hunting for the right one</li>
+              <li><b>Screen space</b> lost to the tab strip</li>
+            </ul>
+          </figcaption>
+        </figure>
+        <figure class="vs-col reveal">
+          <div class="br br-good">
+            <div class="br-top br-url" aria-hidden="true"><span class="lights"><i></i><i></i><i></i></span><span class="br-nav">←&nbsp;→&nbsp;↻</span><span class="br-omni">dashboard.stripe.com/payments</span></div>
+            <div class="br-body" aria-hidden="true">
+              <div class="br-rail" id="vs-rail"></div>
+              <div class="br-page"><i></i><i></i><i></i><i></i><i></i></div>
+              <div class="br-spot" id="vs-spot"><div class="br-q">⌕ <span id="vs-q"></span><b class="caret"></b></div><div id="vs-hits"></div></div>
+            </div>
+          </div>
+          <figcaption>
+            <div class="vs-h good">With Tabosaurus</div>
+            <ul class="vs-list good">
+              <li><b>Vertical tabs</b> tucked into a side panel, grouped by Project</li>
+              <li><b>Spotlight</b>: type a few letters, press Enter, you're there</li>
+              <li><b>Full screen</b> for the page you're actually working on</li>
+            </ul>
+          </figcaption>
+        </figure>
+      </div>
     </div>
   </section>
 
@@ -153,7 +197,7 @@
   <section class="section" id="share">
     <div class="wrap split">
       <div class="reveal">
-        <div class="eyebrow">/share</div>
+        <div class="eyebrow">/privacy</div>
         <h2 class="h2">Share your screen without the scramble.</h2>
         <p class="lede">Mark a Project or a site as sensitive and its tabs get a red favicon. Before a call, start Share mode: sensitive tabs disappear from everything Tabosaurus shows.</p>
         <ul class="points">
@@ -164,7 +208,7 @@
       </div>
       <div class="frame share reveal" id="share-demo">
         <div class="frame-bar">
-          <span class="cmd-pill">/share</span>
+          <span class="cmd-pill">/privacy</span>
           <span class="grow"></span>
           <span class="tb-icon" title="Toolbar icon"><img src="images/tabosaurus-icon.png" alt=""><span class="badge">LIVE</span></span>
           <button type="button" class="switch" id="share-toggle" role="switch" aria-checked="false"><span class="track"></span><span id="share-label">Share mode off</span></button>
@@ -172,6 +216,43 @@
         <div class="share-list" id="share-list"></div>
         <div class="curtain">▮ Sensitive window minimized behind a curtain tab</div>
         <div class="share-note" id="share-note"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ORGANIZE -->
+  <section class="section" id="organize">
+    <div class="wrap split rev">
+      <div class="reveal">
+        <div class="eyebrow">/organize</div>
+        <h2 class="h2">Organize at scale.</h2>
+        <p class="lede">The dashboard does the bulk work. Select a pile of Inbox tabs and move them into a Project in one go, or open your saved tabs and prune the ones you haven't touched in months. Duplicates, including copies that differ only by <code>#anchor</code> or a trailing slash, merge in one click.</p>
+        <p class="try">Try it: move tabs to a project, or prune <b>Saved</b>.</p>
+      </div>
+      <div class="frame reveal" id="dash">
+        <div class="dash-bar">
+          <div class="seg" role="group" aria-label="View">
+            <button type="button" data-view="inbox" aria-pressed="true">Inbox</button>
+            <button type="button" data-view="saved" aria-pressed="false">Saved</button>
+          </div>
+          <span class="dash-sub" id="dash-sub"></span>
+          <span class="grow"></span>
+          <div class="seg" role="group" aria-label="Group tabs by">
+            <button type="button" data-group="none" aria-pressed="false">None</button>
+            <button type="button" data-group="domain" aria-pressed="true">Domain</button>
+            <button type="button" data-group="kind" aria-pressed="false">Kind</button>
+          </div>
+        </div>
+        <div class="dash-list" id="dash-list"></div>
+        <div class="dash-foot">
+          <span id="dash-status"></span>
+          <span class="grow"></span>
+          <button type="button" class="btn btn-ghost" id="dash-merge">Merge duplicates</button>
+          <button type="button" class="btn btn-ghost" id="dash-stale" hidden>Select stale</button>
+          <select class="btn btn-ghost dash-move" id="dash-move" disabled aria-label="Move selected tabs to a project"></select>
+          <button type="button" class="btn btn-ghost btn-danger" id="dash-close" disabled>Close selected</button>
+          <button type="button" class="btn btn-ghost" id="dash-reset" hidden>Reset</button>
+        </div>
       </div>
     </div>
   </section>
@@ -196,45 +277,12 @@
     </div>
   </section>
 
-  <!-- DASHBOARD -->
-  <section class="section" id="dashboard">
-    <div class="wrap split rev">
-      <div class="reveal">
-        <div class="eyebrow">The dashboard</div>
-        <h2 class="h2">Cleanup at scale.</h2>
-        <p class="lede">Review the Inbox, multi-select to move or close tabs, and merge duplicates, including near-duplicates that differ only by <code>#anchor</code> or a trailing slash. Group by name, kind, domain, date, window, or how often you open them.</p>
-        <p class="try">Try it: merge the duplicates, regroup, or select tabs and close them.</p>
-      </div>
-      <div class="frame reveal" id="dash">
-        <div class="dash-bar">
-          <span class="dash-title">Inbox</span>
-          <span class="dash-sub" id="dash-sub"></span>
-          <span class="grow"></span>
-          <div class="seg" role="group" aria-label="Group tabs by">
-            <button type="button" data-group="none" aria-pressed="false">None</button>
-            <button type="button" data-group="domain" aria-pressed="true">Domain</button>
-            <button type="button" data-group="kind" aria-pressed="false">Kind</button>
-          </div>
-        </div>
-        <div class="dash-list" id="dash-list"></div>
-        <div class="dash-foot">
-          <span id="dash-status"></span>
-          <span class="grow"></span>
-          <button type="button" class="btn btn-ghost" id="dash-merge">Merge duplicates</button>
-          <button type="button" class="btn btn-ghost btn-danger" id="dash-close" disabled>Close selected</button>
-          <button type="button" class="btn btn-ghost" id="dash-reset" hidden>Reset</button>
-        </div>
-      </div>
-    </div>
-  </section>
-
   <!-- SMALL THINGS -->
   <section class="section">
     <div class="wrap">
       <h2 class="h2 reveal">The small things that add up.</h2>
       <p class="lede reveal">The defaults are opinionated, and most of them are toggles in Settings.</p>
       <div class="tiles">
-        <div class="tile reveal"><div class="tile-ico">⏸</div><h3>Park a project</h3><p>Close only one project's tabs and keep its window layout. Restore it later as it was.</p></div>
         <div class="tile reveal"><div class="tile-ico">⏻</div><h3>Close everything safely</h3><p>Snapshot every window, close all tabs, and reopen them intact later.</p></div>
         <div class="tile reveal"><div class="tile-ico">☾</div><h3>Light on memory</h3><p>Restored background tabs stay unloaded until you click them.</p></div>
         <div class="tile reveal"><div class="tile-ico mono">/</div><h3>Command mode</h3><p>Type <code>/</code> in Spotlight to merge tabs, switch project, start Share mode, and more.</p></div>
