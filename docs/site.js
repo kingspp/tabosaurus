@@ -66,7 +66,7 @@
     { t: 'Start Share mode', d: 'Hide sensitive tabs before a call', run: () => { go('#share'); setShare(true); } },
     { t: 'Park this project', d: 'Close its tabs, keep the window layout', run: () => toast('Parked Kafka migration. Restore it any time.') },
     { t: 'Close everything safely', d: 'Snapshot every window, then close all tabs', run: () => toast('Snapshot saved. Every window can be reopened intact.') },
-    { t: 'Open dashboard', d: 'Review the Inbox and clean up', run: () => go('#dashboard') },
+    { t: 'Open dashboard', d: 'Move tabs into projects and prune saved tabs', run: () => go('#organize') },
   ];
   const go = sel => $(sel).scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
 
@@ -221,54 +221,99 @@
     ['Consumer lag · prod overview', 'app.datadoghq.com/dashboard/lag', 'Dashboard', 'D', '#632ca6'],
     ['Migration plan & cutover checklist', 'notion.so/acme/migration-plan', 'Doc', 'N', '#3a3b42'],
   ];
+  // Saved tabs: [title, url, kind, letter, color, days since last opened]
+  const SAVED = [
+    ['Kafka 3.x Upgrade Runbook', 'acme.atlassian.net/wiki/runbook', 'Doc', 'C', '#2684ff', 1],
+    ['Q2 offsite agenda', 'docs.google.com/document/d/q2-offsite', 'Doc', 'G', '#4285f4', 143],
+    ['Stripe API Reference', 'stripe.com/docs/api', 'Docs', 'S', '#635bff', 3],
+    ['Old staging cluster · Grafana', 'grafana.acme.dev/d/staging-old', 'Dashboard', 'G', '#f46800', 211],
+    ['MSK · Cluster kafka-prod · Metrics', 'console.aws.amazon.com/msk/home', 'Console', 'A', '#d9822b', 6],
+    ['Vendor eval · Kinesis vs MSK', 'acme.atlassian.net/wiki/vendor-eval', 'Doc', 'C', '#2684ff', 97],
+    ['Holiday rota 2025', 'notion.so/acme/holiday-rota-2025', 'Doc', 'N', '#3a3b42', 320],
+    ['PLAT-88 · Rate limiter · Jira', 'acme.atlassian.net/jira/browse/PLAT-88', 'Ticket', 'J', '#2684ff', 12],
+    ['Hackathon ideas', 'notion.so/acme/hackathon', 'Doc', 'N', '#3a3b42', 180],
+    ['GET /v2/orders · API spec', 'platform.acme.dev/docs/orders', 'Docs', 'S', '#3f9e52', 2],
+  ];
+  const STALE = 90; // days
   // Same page if it differs only by #anchor or a trailing slash
   const norm = u => u.replace(/#.*$/, '').replace(/\/$/, '');
-  let dash, group = 'domain', merged = 0;
-  const resetDash = () => { dash = INBOX.map(([t, u, k, l, c], id) => ({ id, t, u, k, l, c, sel: false })); merged = 0; };
+  const SRC = { inbox: INBOX, saved: SAVED };
+  let data, view = 'inbox', group = 'domain', merged = 0, moved = 0, removed = 0;
+  const resetDash = () => {
+    data = {};
+    for (const v in SRC) data[v] = SRC[v].map(([t, u, k, l, c, age], id) => ({ id, t, u, k, l, c, age, sel: false }));
+    merged = moved = removed = 0;
+  };
+  const viewRows = () => data[view];
   function dups() {
     const seen = new Set(), d = new Set();
-    for (const r of dash) { const n = norm(r.u); if (seen.has(n)) d.add(r.id); else seen.add(n); }
+    if (view !== 'inbox') return d;
+    for (const r of viewRows()) { const n = norm(r.u); if (seen.has(n)) d.add(r.id); else seen.add(n); }
     return d;
   }
+  const $move = $('#dash-move');
   function renderDash() {
-    const d = dups(), sel = dash.filter(r => r.sel).length;
+    const d = dups(), list = viewRows(), sel = list.filter(r => r.sel).length, inbox = view === 'inbox';
+    const stale = list.filter(r => r.age >= STALE).length;
     const key = r => group === 'domain' ? r.u.split('/')[0] : group === 'kind' ? r.k : '';
     const groups = new Map();
-    for (const r of dash) { const k = key(r); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+    for (const r of list) { const k = key(r); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
     let html = '';
     for (const [k, items] of groups) {
       if (k) html += `<div class="dash-group">${esc(k)} <span>${items.length}</span></div>`;
-      for (const r of items) html += `<label class="dash-row${r.sel ? ' sel' : ''}" data-id="${r.id}"><input type="checkbox"${r.sel ? ' checked' : ''} aria-label="Select ${esc(r.t)}">${fav(r.l, r.c)}<div class="row-main"><div class="row-t">${esc(r.t)}</div><div class="row-u">${esc(r.u)}</div></div>${d.has(r.id) ? '<span class="chip dup">duplicate</span>' : ''}<span class="chip">${esc(r.k)}</span></label>`;
+      for (const r of items) {
+        const tag = inbox ? `<span class="chip">${esc(r.k)}</span>` : `<span class="chip${r.age >= STALE ? ' dup' : ''}">${r.age >= STALE ? 'stale · ' : ''}opened ${r.age}d ago</span>`;
+        html += `<label class="dash-row${r.sel ? ' sel' : ''}" data-id="${r.id}"><input type="checkbox"${r.sel ? ' checked' : ''} aria-label="Select ${esc(r.t)}">${fav(r.l, r.c)}<div class="row-main"><div class="row-t">${esc(r.t)}</div><div class="row-u">${esc(r.u)}</div></div>${d.has(r.id) ? '<span class="chip dup">duplicate</span>' : ''}${tag}</label>`;
+      }
     }
-    $('#dash-list').innerHTML = html || '<div class="spot-empty">Inbox zero. Nice.</div>';
-    $('#dash-sub').textContent = `${dash.length} unfiled tabs`;
-    $('#dash-status').innerHTML = `<span style="color:var(--green)">●</span> Local · ${d.size} duplicate${d.size === 1 ? '' : 's'}${merged ? ` · ${merged} merged` : ''}${sel ? ` · ${sel} selected` : ''}`;
-    $('#dash-merge').disabled = !d.size;
+    $('#dash-list').innerHTML = html || `<div class="spot-empty">${inbox ? 'Inbox zero. Nice.' : 'Nothing saved.'}</div>`;
+    $('#dash-sub').textContent = inbox ? `${list.length} unfiled tabs` : `${list.length} saved tabs`;
+    const done = (inbox ? [merged && `${merged} merged`, moved && `${moved} moved`] : [removed && `${removed} removed`]).filter(Boolean);
+    $('#dash-status').innerHTML = `<span style="color:var(--green)">●</span> Local · ${inbox ? `${d.size} duplicate${d.size === 1 ? '' : 's'}` : `${stale} stale`}${done.length ? ' · ' + done.join(' · ') : ''}${sel ? ` · ${sel} selected` : ''}`;
+    $('#dash-merge').hidden = !inbox; $('#dash-merge').disabled = !d.size;
+    $('#dash-stale').hidden = inbox; $('#dash-stale').disabled = !stale;
+    $move.hidden = !inbox; $move.disabled = !sel;
+    $move.options[0].textContent = sel ? `Move ${sel} to project…` : 'Move to project…';
     $('#dash-close').disabled = !sel;
-    $('#dash-close').textContent = sel ? `Close ${sel} selected` : 'Close selected';
-    $('#dash-reset').hidden = dash.length === INBOX.length;
+    $('#dash-close').textContent = inbox ? (sel ? `Close ${sel} selected` : 'Close selected') : (sel ? `Remove ${sel} saved` : 'Remove selected');
+    $('#dash-reset').hidden = !(merged || moved || removed) && Object.keys(SRC).every(v => data[v].length === SRC[v].length);
     $$('[data-group]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.group === group)));
+    $$('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
   }
   function removeRows(ids, after) {
     ids.forEach(id => { const el = $(`.dash-row[data-id="${id}"]`); if (el) el.classList.add('leaving'); });
-    setTimeout(() => { dash = dash.filter(r => !ids.has(r.id)); after(); renderDash(); }, reduced ? 0 : 320);
+    setTimeout(() => { data[view] = viewRows().filter(r => !ids.has(r.id)); after(); renderDash(); }, reduced ? 0 : 320);
   }
+  const selected = () => new Set(viewRows().filter(r => r.sel).map(r => r.id));
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   function dashMerge() {
     const d = dups();
     if (!d.size) { toast('No duplicates left to merge.'); return; }
-    removeRows(d, () => { merged += d.size; toast(`Merged ${d.size} duplicate tab${d.size === 1 ? '' : 's'}.`); });
+    removeRows(d, () => { merged += d.size; toast(`Merged ${plural(d.size, 'duplicate tab')}.`); });
   }
+  $move.innerHTML = '<option value="">Move to project…</option>' + Object.keys(P).filter(p => p !== 'Inbox').map(p => `<option>${esc(p)}</option>`).join('');
+  $move.addEventListener('change', () => {
+    const p = $move.value, ids = selected();
+    $move.value = '';
+    if (!p || !ids.size) return;
+    removeRows(ids, () => { moved += ids.size; toast(`Moved ${plural(ids.size, 'tab')} to ${p}.`); });
+  });
   $('#dash-list').addEventListener('change', e => {
     const row = e.target.closest('.dash-row'); if (!row) return;
-    const r = dash.find(x => x.id === +row.dataset.id); r.sel = e.target.checked; renderDash();
+    const r = viewRows().find(x => x.id === +row.dataset.id); r.sel = e.target.checked; renderDash();
   });
   $('#dash-merge').addEventListener('click', dashMerge);
+  $('#dash-stale').addEventListener('click', () => { viewRows().forEach(r => { r.sel = r.age >= STALE; }); renderDash(); });
   $('#dash-close').addEventListener('click', () => {
-    const ids = new Set(dash.filter(r => r.sel).map(r => r.id));
-    removeRows(ids, () => toast(`Closed ${ids.size} tab${ids.size === 1 ? '' : 's'}.`));
+    const ids = selected(), inbox = view === 'inbox';
+    removeRows(ids, () => {
+      if (!inbox) removed += ids.size;
+      toast(inbox ? `Closed ${plural(ids.size, 'tab')}.` : `Removed ${plural(ids.size, 'saved tab')}.`);
+    });
   });
   $('#dash-reset').addEventListener('click', () => { resetDash(); renderDash(); });
   $$('[data-group]').forEach(b => b.addEventListener('click', () => { group = b.dataset.group; renderDash(); }));
+  $$('[data-view]').forEach(b => b.addEventListener('click', () => { view = b.dataset.view; renderDash(); }));
   resetDash(); renderDash();
 
   // ── /merge demo ──
@@ -365,6 +410,47 @@
     catch { toast(`Copy this into the address bar: ${b.dataset.copy}`); return; }
     setTimeout(() => { b.innerHTML = label; }, 1800);
   }));
+
+  // ── Before / after: hunting the tab strip vs. one Spotlight query ──
+  // the same 48 tabs: favicons in the horizontal strip, grouped by project in the vertical rail
+  const tabbed = ITEMS.filter(it => it.f), vsTabs = Array.from({ length: 48 }, (_, i) => tabbed[(i * 5) % tabbed.length]);
+  const strip = $('#vs-strip');
+  strip.innerHTML = vsTabs.map(it => `<span style="--c:${it.f[1]}"></span>`).join('');
+  // the active Stripe tab sits in the overflow, out of sight: Spotlight still finds it
+  $('#vs-rail').innerHTML = Object.keys(P).map(p => vsTabs.filter(it => it.p === p)).filter(g => g.length)
+    .map(g => `<span class="br-grp" style="--c:${P[g[0].p]}">${g.map(it => fav(...it.f)).join('')}</span>`).join('');
+  const stripTabs = $$('span', strip), vsSpot = $('#vs-spot'), vsQ = $('#vs-q'), vsHits = $('#vs-hits'), vsChecked = $('#vs-checked');
+  // suggestions narrow with each keystroke and settle on Stripe by "str"
+  const VS_STEPS = {
+    s: ['STRM-219 · Rebalance timeouts · Jira', 'GET /v2/orders · API spec', 'MSK · Cluster kafka-prod · Metrics'],
+    st: ['STRM-219 · Rebalance timeouts · Jira', 'Stripe Docs · Accept a payment', 'Stripe Dashboard · Payments'],
+    str: ['Stripe Dashboard · Payments', 'Stripe Docs · Accept a payment', 'STRM-219 · Rebalance timeouts · Jira'],
+  };
+  function vsType(q) {
+    vsQ.textContent = q;
+    vsHits.innerHTML = (VS_STEPS[q] || []).map((t, i) => {
+      const it = ITEMS.find(x => x.t === t);
+      return `<div class="br-hit${i ? '' : ' sel'}">${fav(...it.f)}<span>${hl(t, [q])}</span>${i ? '' : '<kbd>↵</kbd>'}</div>`;
+    }).join('');
+  }
+  if (reduced) {
+    vsChecked.textContent = '23'; vsType('str'); vsSpot.classList.add('on');
+  } else {
+    let tick = 0, checked = 0;
+    setInterval(() => {
+      // 24-tick cycle at 250ms: the hunt never ends; Spotlight opens, types s·t·r, presses Enter, closes
+      const t = tick++ % 24;
+      stripTabs.forEach(s => s.classList.remove('peek'));
+      stripTabs[(tick * 7) % stripTabs.length].classList.add('peek');
+      vsChecked.textContent = String(++checked);
+      vsSpot.classList.toggle('on', t >= 2 && t < 20);
+      if (t === 2) vsType('');
+      if (t === 5) vsType('s');
+      if (t === 7) vsType('st');
+      if (t === 9) vsType('str');
+      vsSpot.classList.toggle('go', t >= 16 && t < 20);
+    }, 250);
+  }
 
   // ── Scroll reveal + stat count-up ──
   function countUp(el) {
