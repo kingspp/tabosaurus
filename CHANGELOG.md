@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.4.4
+
+- New: `starPrompt` setting (default `true`). This is a deliberate,
+  owner-approved exception to "new behavior defaults off". Tabosaurus is 100%
+  local and cannot see its users, so the dashboard asks once, after the user has
+  had a week of use, whether they would star it on GitHub.
+- New messages: `getStarPrompt` returns `{show, merged, projects}`.
+  `answerStarPrompt` takes `'star'` or `'never'` (ends the prompt), or `'later'`
+  (snoozes for 30 days once; a second `'later'` ends it).
+- State: `state.starPrompt` is preserved across Replace import.
+- Trigger: the prompt is due after 7 days, once at least 25 tabs are merged or
+  at least 3 projects exist.
+- Dashboard: the shared `openModal` helper now backs both the changelog and the
+  star modal. A star line appears in the changelog modal footer, the Settings
+  footer, the sidebar "Star on GitHub" tooltip, the README and the website.
+- Privacy: nothing is sent off the machine.
+- Tests: `tests/star-prompt.test.js`.
+
 ## 0.4.3
 
 - Security: Spotlight on web pages runs in an isolated extension iframe

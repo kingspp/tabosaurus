@@ -25,6 +25,11 @@ let collapsedGroups = new Set(); // Set of `${groupBy}:${groupName}` keys
 // drag state
 let dragTabIds   = [];        // IDs being dragged (selected, or solo)
 
+// The extension never phones home; a GitHub star is the only usage signal.
+const REPO_URL = 'https://github.com/kingspp/tabosaurus';
+const STAR_LINE = "100% local, always: your data stays with you, so I can't see you. A ⭐ on GitHub is how I know Tabosaurus helped and is worth more of my time.";
+const STAR_SHORT = "100% local, so I can't see you. ⭐ it if it's worth building more.";
+
 // ─── Init ─────────────────────────────────────────────────────────────────────
 
 async function init() {
@@ -46,6 +51,7 @@ async function init() {
   window.addEventListener('hashchange', fromHash);
   render();
   fromHash();
+  maybeShowStarPrompt();
 }
 
 chrome.storage.onChanged.addListener((changes, area) => {
@@ -1348,6 +1354,7 @@ const SETTINGS_SPEC = [
   ]},
   { group: 'Appearance', items: [
     { key: 'pageIndicator',        label: 'On-page project indicator',    desc: 'Show a small pill in the corner of every page marking the active project. Reload open tabs to apply.', kind: 'toggle' },
+    { key: 'starPrompt',           label: 'Ask for a GitHub star',        desc: 'Once Tabosaurus has helped for a week, show a one-time note asking for a star. Nothing is sent anywhere.', kind: 'toggle' },
   ]},
   { group: 'Privacy and sharing', items: [
     { key: 'sensitiveWindow',  label: 'Sensitive window',  desc: 'Keep sensitive tabs (sensitive projects and matching sites) in their own window, so sharing your work window never shows them.', kind: 'toggle' },
@@ -1385,6 +1392,7 @@ async function renderSettingsView() {
   footer.style.fontFamily = 'var(--mono)';
   footer.textContent = 'All settings stored in chrome.storage.local · never leaves this machine';
   card.appendChild(footer);
+  card.appendChild(starNote(STAR_SHORT));
   main.appendChild(card);
 
   const shortcutsTitle = document.createElement('div');
@@ -1578,8 +1586,8 @@ function buildRuleRow(key, draft, r, badges, list) {
   return row;
 }
 
-// Full changelog in a modal, scrolled to (and highlighting) the clicked version.
-function openChangelogModal(focusVersion) {
+// Modal shell shared by the changelog and the star prompt. Returns dismiss().
+function openModal(title, body, onClose) {
   const backdrop = document.createElement('div');
   backdrop.className = 'cl-modal-backdrop';
 
@@ -1589,7 +1597,7 @@ function openChangelogModal(focusVersion) {
   const header = document.createElement('div');
   header.className = 'cl-modal-header';
   const hTitle = document.createElement('span');
-  hTitle.textContent = 'Changelog';
+  hTitle.textContent = title;
   const close = document.createElement('button');
   close.className = 'cl-modal-close';
   close.textContent = '✕';
@@ -1597,7 +1605,32 @@ function openChangelogModal(focusVersion) {
   header.appendChild(hTitle);
   header.appendChild(close);
   box.appendChild(header);
+  box.appendChild(body);
+  backdrop.appendChild(box);
 
+  const dismiss = () => { backdrop.remove(); document.removeEventListener('keydown', onKey); onClose?.(); };
+  const onKey = (ev) => { if (ev.key === 'Escape') dismiss(); };
+  close.addEventListener('click', dismiss);
+  backdrop.addEventListener('click', (ev) => { if (ev.target === backdrop) dismiss(); });
+  document.addEventListener('keydown', onKey);
+
+  document.body.appendChild(backdrop);
+  return dismiss;
+}
+
+// "<text> Star on GitHub" footer line.
+function starNote(text) {
+  const note = document.createElement('div');
+  note.className = 'star-note';
+  const link = document.createElement('a');
+  link.href = REPO_URL; link.target = '_blank'; link.rel = 'noopener';
+  link.textContent = 'Star on GitHub';
+  note.append(text + ' ', link);
+  return note;
+}
+
+// Full changelog in a modal, scrolled to (and highlighting) the clicked version.
+function openChangelogModal(focusVersion) {
   const body = document.createElement('div');
   body.className = 'cl-modal-body';
   let focusEl = null;
@@ -1623,17 +1656,43 @@ function openChangelogModal(focusVersion) {
     body.appendChild(el);
     if (entry.version === focusVersion) focusEl = el;
   }
-  box.appendChild(body);
-  backdrop.appendChild(box);
-
-  const dismiss = () => { backdrop.remove(); document.removeEventListener('keydown', onKey); };
-  const onKey = (ev) => { if (ev.key === 'Escape') dismiss(); };
-  close.addEventListener('click', dismiss);
-  backdrop.addEventListener('click', (ev) => { if (ev.target === backdrop) dismiss(); });
-  document.addEventListener('keydown', onKey);
-
-  document.body.appendChild(backdrop);
+  body.appendChild(starNote('Enjoying the updates? ' + STAR_LINE));
+  openModal('Changelog', body);
   if (focusEl) focusEl.scrollIntoView({ block: 'nearest' });
+}
+
+// One-time ask, shown only when background says Tabosaurus has earned it.
+// Closing without choosing counts as "Maybe later".
+async function maybeShowStarPrompt() {
+  let r;
+  try { r = await chrome.runtime.sendMessage({ type: 'getStarPrompt' }); } catch { return; }
+  if (!r?.show) return;
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const wins = [];
+  if (r.merged)   wins.push(`merged ${plural(r.merged, 'duplicate tab')}`);
+  if (r.projects) wins.push(`kept ${plural(r.projects, 'project')} organized`);
+
+  let answer = 'later';
+  const body = document.createElement('div');
+  const stats = document.createElement('div');
+  stats.className = 'star-note';
+  stats.textContent = `🦖 Tabosaurus has ${wins.join(' and ')} for you.`;
+  const line = document.createElement('div');
+  line.className = 'star-note';
+  line.textContent = STAR_LINE;
+  const actions = document.createElement('div');
+  actions.className = 'star-actions';
+  const btn = (label, a, el = document.createElement('button')) => {
+    el.className = 'btn-sm'; el.textContent = label;
+    el.addEventListener('click', () => { answer = a; dismiss(); });
+    return el;
+  };
+  const star = document.createElement('a');
+  star.href = REPO_URL; star.target = '_blank'; star.rel = 'noopener';
+  actions.append(btn("Don't ask again", 'never'), btn('Maybe later', 'later'), btn('⭐ Star on GitHub', 'star', star));
+  body.append(stats, line, actions);
+  const dismiss = openModal('Enjoying Tabosaurus?', body,
+    () => chrome.runtime.sendMessage({ type: 'answerStarPrompt', answer }));
 }
 
 function buildSettingRow(item) {

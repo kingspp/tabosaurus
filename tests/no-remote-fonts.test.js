@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const SKIP_DIRS = new Set(['docs', 'tests', 'node_modules', '.git', '.claude', 'experiments']);
+const SKIP_DIRS = new Set(['docs', 'tests', 'node_modules', '.git', '.claude', '.history', 'experiments']);
 const EXTS = new Set(['.html', '.js', '.css']);
 const BANNED = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 

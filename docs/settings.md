@@ -23,6 +23,7 @@ Every setting lives in `state.settings`, seeded from `DEFAULT_SETTINGS` in `back
 | `sensitiveMarkers` | `true` | Red favicon on sensitive tabs | Replace a sensitive tab's favicon with a red square. |
 | `sensitiveWindow` | `false` | Sensitive window | Keep sensitive tabs in one dedicated window. See [Sensitive tabs and Share mode](sensitive-tabs.md). |
 | `sensitiveUrls` | `[]` | Sensitive sites (URL patterns) | Regex strings; matching tabs are sensitive. |
+| `starPrompt` | `true` | Ask for a GitHub star | One-time dashboard note asking for a star, shown after 7 days once ≥25 tabs merged or ≥3 projects. Nothing is sent anywhere. On by default as a deliberate exception to "new behavior defaults off". |
 | `spotlightHideUrls` | `[]` | Hide from Spotlight (URL rules) | `{type, value, enabled}` rules, same format as above. Matching tabs are hidden from every Spotlight list and search; they stay in their projects. |
 
 Invalid regex patterns are dropped when saved (`cleanRegexList`).
