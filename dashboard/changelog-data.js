@@ -8,7 +8,7 @@
 (function (root) {
   root.TABOSAURUS_CHANGELOG = [
     {
-      version: '0.4.2',
+      version: '0.4.3',
       date: 'Dec 2026',
       tag: 'Latest',
       items: [
@@ -17,6 +17,16 @@
         'Websites can no longer load the Tabosaurus dashboard.',
         'Tabs with javascript:, data:, blob:, or filesystem: addresses are no longer opened or restored.',
         'Backups are checked more strictly on import, using the same limits as the Settings screen.',
+      ],
+    },
+    {
+      version: '0.4.2',
+      date: 'Dec 2026',
+      items: [
+        'Startup is much faster when you have thousands of tabs.',
+        'Tabosaurus now forgets old one-off pages it was tracking, so saved data stays small and saving stays fast. Pages you\'ve opened often are never forgotten.',
+        'If saving ever fails because storage is full, Tabosaurus frees space and tries again instead of silently stopping.',
+        'Fewer background saves while pages load, so the sidebar and dashboard redraw less often.',
       ],
     },
     {

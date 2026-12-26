@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.2
+## 0.4.3
 
 - Security: Spotlight on web pages runs in an isolated extension iframe
   (`spotlight/host.js` loads `spotlight/frame.html`). Page scripts can no
@@ -20,6 +20,27 @@
   screen. Stats and per-tab runtime fields are sanitized.
 - Tests: `tests/security.test.js`, `tests/spotlight-host.test.js` and
   `tests/no-remote-fonts.test.js` cover the hardening.
+
+## 0.4.2
+
+- Perf: startup sync (`syncLiveTabs`, run on browser start, install/update and
+  import) is linear instead of quadratic. It builds an open-tab-id map and a
+  normUrl -> closed-entries index once. Sync at 5k tabs went from ~3.6 s to
+  ~27 ms. Added a startup-sync scaling guard in `tests/perf/perf.test.js` and a
+  `startup` row in `bench.js`.
+- New: `urlStats` (per-URL open counts) is pruned on load. A count is dropped
+  when it is below `keepThreshold`, has not been opened in
+  `urlStatsRetentionDays` (new setting, default 90, 0 = off), and is not the URL
+  of any tab entry. Counts at or above `keepThreshold` are never pruned. There
+  is no Settings UI control for this.
+- Fix: `commitSave` survives a rejected storage write (e.g. the ~10 MB quota). It
+  logs the error, prunes all low-count `urlStats` regardless of age, and retries
+  once, instead of silently stopping persistence.
+- Changed: `onUpdated` only schedules a save when persisted state changed.
+  Status-only updates no longer rewrite state or re-render open UIs.
+- Docs: README update.
+- Tests: `tests/lifecycle.test.js` and `tests/onupdated-saves.test.js` cover the
+  pruning, the rejected-write retry and the no-op `onUpdated` saves.
 
 ## 0.4.1
 

@@ -38,6 +38,7 @@ reflect what ships:
 | `mergeDuplicates` | Bulk cleanup; group + delete + persist | yes (fresh boot per sample) |
 | `assignTabs` | Bulk reassign of every tab | yes |
 | `onCreated` | Per-event routing cost when a new tab opens into a large state | yes |
+| `startupSync` | `onStartup` → `syncLiveTabs` after a restart (new tab ids → reuse-by-URL path) | yes |
 | storage footprint | `JSON.stringify` byte size ≈ `chrome.storage.local` usage; quota signal | — |
 | rss delta | Heap held while state is live | — |
 

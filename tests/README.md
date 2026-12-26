@@ -40,6 +40,7 @@ mock.calls.tabsCreate     // tabs opened
 mock.calls.tabsUpdate     // [{ id, props }] (focus = { active: true })
 mock.calls.windowsCreate  // windows opened (restore / side-by-side)
 mock.calls.windowsGet     // window-bounds reads (closeSafely)
+mock.calls.storageSet     // key-lists of each storage.local.set call; set `mock.failNextSets = n` to make the next n writes reject
 ```
 
 `mock.store.tabosaurusState` is the persisted storage backing, but prefer asserting via `getState(mock)` (in-memory truth) to avoid races with the debounced `schedSave` timer.
@@ -77,6 +78,7 @@ Guidelines: assert both resulting **state** and **side effects**; make sure the 
 | `sessions.test.js` | `closeSafely` layout snapshot, `restoreProject` (lazy / layout / no-op). |
 | `export-import.test.js` | `exportData` envelope, `importData` replace + merge, live-link detach, invalid-payload rejection, round-trip. |
 | `merge-windows.test.js` | `mergeWindows` selection-scoped merge, single-window no-op, empty selection, merge-all fallback. |
+| `onupdated-saves.test.js` | `onUpdated` schedules a save only when something persisted changed. |
 | `migration-settings.test.js` | `migrateHistorySplit`, `updateSettings`, Inbox load invariant. |
 
 ## Not covered (yet)
