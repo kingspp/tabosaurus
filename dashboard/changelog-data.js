@@ -8,9 +8,20 @@
 (function (root) {
   root.TABOSAURUS_CHANGELOG = [
     {
-      version: '0.4.1',
+      version: '0.4.2',
       date: 'Dec 2026',
       tag: 'Latest',
+      items: [
+        'Spotlight now runs in its own sealed frame on web pages, so websites can\'t see what you type into it.',
+        'Fonts are now built in. Tabosaurus no longer contacts Google Fonts.',
+        'Websites can no longer load the Tabosaurus dashboard.',
+        'Tabs with javascript:, data:, blob:, or filesystem: addresses are no longer opened or restored.',
+        'Backups are checked more strictly on import, using the same limits as the Settings screen.',
+      ],
+    },
+    {
+      version: '0.4.1',
+      date: 'Dec 2026',
       items: [
         'New in Settings: a "Hide from Spotlight" tab under URL rules. Tabs that match a rule no longer appear in Spotlight, including search, recents, pinned, and notifications, but they stay in their projects.',
       ],
