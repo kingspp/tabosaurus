@@ -8,9 +8,16 @@
 (function (root) {
   root.TABOSAURUS_CHANGELOG = [
     {
-      version: '0.3.19',
+      version: '0.3.20',
       date: 'Dec 2026',
       tag: 'Latest',
+      items: [
+        'New in the sidebar: "Report a bug / feedback" opens a pre-filled GitHub issue. The form includes only the extension version and your browser, never your tabs or settings. "Star on GitHub" opens the project page.',
+      ],
+    },
+    {
+      version: '0.3.19',
+      date: 'Dec 2026',
       items: [
         'Fixed the Spotlight /merge view. Your "Close on merge" patterns now show their real text and the correct number of matching tabs, instead of "[object Object]". The color grid highlights exactly the tabs that Merge duplicates will close, and lists them first.',
         'Fixed an "Extension context invalidated" error that appeared after reloading the extension.',

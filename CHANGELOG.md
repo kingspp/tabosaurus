@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.20
+
+- New: Settings sidebar in the dashboard gains "Report a bug / feedback", which
+  opens a pre-filled GitHub issue form, and "Star on GitHub", which opens the
+  repo. The issue form is pre-filled only with the extension version and
+  browser string. The extension makes no network calls for either link.
+- Docs: README Privacy section explains the two links.
+- Website: docs/ updated to reflect current features.
+
 ## 0.3.19
 
 - Fix: Spotlight `/merge` "Close on merge" chips showed `[object Object]` and
