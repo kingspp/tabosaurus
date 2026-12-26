@@ -8,6 +8,17 @@
 4. Select this `tabosaurus/` folder
 5. Pin Tabosaurus to your toolbar (puzzle icon → pin)
 
+## Moving to the Chrome Web Store version
+
+A loaded-unpacked copy doesn't update itself, and the Web Store copy is a separate extension with its own storage. To keep your Projects:
+
+1. In the unpacked copy: Dashboard → Settings → Backup & Restore → **Export JSON**
+2. Install Tabosaurus from the Chrome Web Store
+3. In the new copy: Dashboard → Settings → Backup & Restore → **Import JSON**
+4. Remove the unpacked copy from `chrome://extensions`
+
+The Web Store copy updates automatically.
+
 ## Usage
 
 | Action | How |
