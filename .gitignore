@@ -149,5 +149,5 @@ vite.config.ts.timestamp-*
 # Knowledge-graph experiment: exported history and generated graphs are personal data
 experiments/knowledge-graph/data/
 
-# Chrome Web Store zips built by manage.py
+# Chrome Web Store zips built by the release skill
 release/

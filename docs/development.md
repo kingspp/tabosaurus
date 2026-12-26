@@ -17,25 +17,23 @@ The suite drives the **real** `background.js` against an in-memory fake of the C
 
 ## Releases
 
-Run from the repo root with Python 3 (stdlib only):
+Releases are cut by CI, not locally. Each PR adds a `changes/<branch>.md`
+fragment ([`changes/README.md`](../changes/README.md)); after merge to `main`,
+`.github/workflows/release.yml` bumps the version, writes both changelogs,
+tags `vX.Y.Z`, and publishes a GitHub Release with the store zip.
+
+`manage.py` (Python 3, stdlib only, dev-only) is the local helper:
 
 ```
-python3 manage.py test                  # node --test
-python3 manage.py check                 # version/changelog/ship-list consistency, then tests
-python3 manage.py release --dry-run     # preview version, files, commit, tag, zip
-python3 manage.py release [bump] -m "headline"   # bump: patch (default), minor, major, or X.Y.Z
-python3 manage.py build [X.Y.Z]         # rebuild the store zip from its tag
+python3 manage.py test            # node --test
+python3 manage.py check           # what the PR check runs, plus consistency, then tests
+python3 manage.py build [X.Y.Z]   # rebuild release/tabosaurus-X.Y.Z.zip from tag vX.Y.Z
+python3 manage.py selftest        # the script's own assumptions
 ```
 
-Before releasing, write `## Unreleased` notes at the top of `CHANGELOG.md`
-and a first `{ version: 'Unreleased', items: [...] }` entry in
-`dashboard/changelog-data.js` (no date or tag lines). The script refuses to
-run otherwise. A release needs a clean tree. It bumps `manifest.json` and
-`package.json`, stamps both changelogs with today's date, moves
-`tag: 'Latest'`, runs check and tests, then commits and creates an annotated
-`vX.Y.Z` tag. If anything fails, it restores the files it edited.
-
-The store zip is built with `git archive` from the tag, not the working tree,
-so rebuilding gives byte-identical output and the same sha256. The script
-never pushes. Upload `release/tabosaurus-X.Y.Z.zip` to the Chrome Web Store
-yourself, and push only when you are ready.
+`check` fails if the branch changes the version (CI owns it) or a fragment is
+malformed, warns if there is no fragment, and checks that the manifest,
+`package.json` and `CHANGELOG.md` agree and every file the manifest needs is in
+the zip. `build` archives the tag with timestamps pinned to UTC, so its sha256
+matches the zip on the GitHub Release. Upload zips to the Chrome Web Store
+yourself.

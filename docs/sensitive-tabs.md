@@ -6,4 +6,4 @@ For screen sharing. A tab is **sensitive** if its Project is marked sensitive (s
 - Known limits: a page navigated to a sensitive URL in the work window paints briefly before it is moved. A minimized window can appear in macOS App Exposé, so set "Minimize windows into application icon" and turn off notifications while sharing. UIs still receive full state in extension memory (nothing sensitive is drawn). Chrome's own UI (omnibox, History menu) is not hidden.
 - Tests: `tests/sensitive.test.js`, `tests/share-mode.test.js`.
 
-Design spec: [`superpowers/specs/2026-12-23-sensitive-tabs-share-mode-design.md`](superpowers/specs/2026-12-23-sensitive-tabs-share-mode-design.md).
+Design spec: [`specs/2026-12-23-sensitive-tabs-share-mode-design.md`](specs/2026-12-23-sensitive-tabs-share-mode-design.md).

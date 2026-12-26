@@ -1,64 +1,59 @@
 ---
 name: release
 description: >
-  Cut a Tabosaurus release with manage.py: write Unreleased notes, run the
-  deterministic release script, report the zip. Use whenever the user says
-  "release", "cut a release", "bump the version", "increment version",
-  "ship 0.x.y", or "add to the changelog and commit". Defaults to a patch bump
-  unless the user asks for minor/major or gives an explicit version.
+  Record a Tabosaurus change for release by adding a changes/*.md fragment.
+  Versions and changelogs are written by CI after merge to main, never by hand.
+  Use whenever the user says "release", "cut a release", "bump the version",
+  "increment version", "ship 0.x.y", or "add to the changelog and commit".
+  Defaults to a patch bump unless the user asks for minor/major.
 ---
 
 # Release Skill
 
-Run from the `tabosaurus/` repo root. `manage.py` does the mechanical work;
-this skill writes the notes and drives it.
+Run from the `tabosaurus/` repo root.
 
-## Step 1: Clean tree
+Releases are automatic. After a PR merges to `main`,
+`.github/workflows/release.yml` runs `scripts/release.mjs`. It bumps
+`manifest.json` and `package.json`, writes `CHANGELOG.md` and
+`dashboard/changelog-data.js`, then commits, tags `vX.Y.Z`, and publishes a
+GitHub Release with the store zip. **Never edit the version or either changelog
+in a branch.** The PR check fails if you do.
+
+Your job is to write the branch's fragment. Format and rules:
+`changes/README.md`.
+
+## Steps
+
+1. Find what this branch changed: `git log --oneline main..HEAD` and
+   `git diff main...HEAD --stat`. If the branch already has a fragment in
+   `changes/`, update that one instead of adding a second.
+2. Write `changes/<branch-name>.md`:
+   - `bump:` is `patch` unless the user said `minor` or `major`.
+   - `## Developer` holds bullets for `CHANGELOG.md`, in the same style as the
+     existing entries.
+   - `## User` holds plain-language sentences for the in-app changelog. Leave
+     it out for internal-only changes.
+3. Verify (runs the PR checks locally: fragment format, no version bump,
+   version/changelog/ship-list consistency, then the tests):
+   ```bash
+   python3 manage.py check
+   ```
+4. Commit the fragment: `git add changes/<name>.md && git commit -m "Add release notes for <topic>"`.
+   Do not push unless the user asks.
+
+If the user wants a version number right now, explain that it is assigned at
+merge time. The highest pending `bump` wins, so the result is predictable from
+the current `main` version.
+
+## Store zip
+
+CI attaches `tabosaurus-<version>.zip` to each GitHub Release. To rebuild one
+locally from its tag (byte-identical to CI's, so the sha256 matches):
 
 ```bash
-git status --short
+git fetch --tags
+python3 manage.py build <version>
 ```
 
-Uncommitted changes? Commit them first as their own commit. Flag anything
-that looks like a secret or an accident instead of committing it.
-
-## Step 2: Write the release notes
-
-Find what changed since the last release (fallback if no tag:
-`git log --oneline -- manifest.json`):
-
-```bash
-git log --oneline $(git describe --tags --abbrev=0)..HEAD
-```
-
-1. **`CHANGELOG.md`**: add or extend `## Unreleased` at the top (below
-   `# Changelog`). Developer-facing bullets wrapped at ~80 cols, matching the
-   existing entries.
-2. **`dashboard/changelog-data.js`**: add or extend the first entry
-   `{ version: 'Unreleased', items: [ ... ] }`. Items are user-facing plain
-   sentences; name Settings toggles by their UI label; no internal
-   identifiers. No `date:` or `tag:` lines; the script adds them.
-3. Commit the notes.
-
-## Step 3: Dry run, then release
-
-```bash
-python3 manage.py release --dry-run [bump]
-python3 manage.py release [bump] -m "<short headline summary>"
-```
-
-Patch is the default; use `minor`, `major`, or `X.Y.Z` only if asked. The
-script needs a clean tree and the Unreleased sections, then bumps versions,
-stamps changelogs, runs check and tests, commits, tags `vX.Y.Z`, and builds
-`release/tabosaurus-X.Y.Z.zip` from the tag. It never pushes.
-
-## Step 4: On failure
-
-Surface the error to the user verbatim. It restores the files it touched.
-Do not hand-edit version files around it, and do not retry automatically.
-
-## Step 5: Confirm
-
-One line: new version, branch, commit hash, tag, zip path and sha256, and
-that it was not pushed. The user uploads the zip at the Chrome Web Store
-dashboard. Never upload it yourself, and never push.
+The user uploads the zip to the Chrome Web Store dashboard. Never upload it
+yourself.

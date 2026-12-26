@@ -654,6 +654,9 @@ a.nav-item { text-decoration: none; }
 .settings-row:last-child { border-bottom: none; }
 .settings-text { flex: 1; min-width: 0; }
 .settings-label { font-size: 14px; font-weight: 500; color: var(--text); margin-bottom: 2px; }
+.shortcut-row .settings-label { margin-bottom: 0; }
+.shortcut-key { flex: none; min-width: 72px; text-align: right; font: 500 13px var(--mono); color: var(--text); white-space: nowrap; }
+.shortcut-key.unset { color: var(--text-muted); font-weight: 400; }
 .settings-desc  { font-size: 12px; color: var(--text-muted); line-height: 1.4; }
 
 /* Toggle */

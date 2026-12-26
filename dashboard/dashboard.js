@@ -1783,13 +1783,16 @@ async function buildShortcutsCard() {
   const commands = await chrome.commands.getAll();
   for (const cmd of commands) {
     const row = document.createElement('div');
-    row.className = 'settings-row';
+    row.className = 'settings-row shortcut-row';
     const text = document.createElement('div');
     text.className = 'settings-text';
-    text.innerHTML = `<div class="settings-label">${cmd.description || cmd.name}</div>`;
+    // _execute_action is Chrome's built-in "click the toolbar icon" command; it has no manifest description.
+    const label = cmd.name === '_execute_action' ? 'Open Tabosaurus (toolbar icon)' : (cmd.description || cmd.name);
+    text.innerHTML = `<div class="settings-label">${label}</div>`;
     const key = document.createElement('div');
-    key.className = 'settings-desc';
-    key.textContent = cmd.shortcut || 'Not set — likely conflicts with another extension';
+    key.className = 'shortcut-key' + (cmd.shortcut ? '' : ' unset');
+    key.textContent = cmd.shortcut || 'Not set';
+    if (!cmd.shortcut) key.title = 'Unset — likely conflicts with another extension';
     row.appendChild(text);
     row.appendChild(key);
     grp.appendChild(row);
