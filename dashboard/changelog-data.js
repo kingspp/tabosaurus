@@ -8,9 +8,16 @@
 (function (root) {
   root.TABOSAURUS_CHANGELOG = [
     {
-      version: '0.4.4',
+      version: '0.4.5',
       date: 'Dec 2026',
       tag: 'Latest',
+      items: [
+        'The Shortcuts list in Settings labels the toolbar icon command as "Open Tabosaurus (toolbar icon)". Shortcuts that are not set now read "Not set".',
+      ],
+    },
+    {
+      version: '0.4.4',
+      date: 'Dec 2026',
       items: [
         'Tabosaurus is 100% local, so it can\'t see who uses it. After it has helped you for a week, the dashboard asks once whether you\'d star it on GitHub. Pick Maybe later or Don\'t ask again and it stays out of your way.',
         'Turn the ask off anytime with Ask for a GitHub star in Settings → Appearance. Nothing is ever sent anywhere.',

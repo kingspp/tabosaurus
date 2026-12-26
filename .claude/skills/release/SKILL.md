@@ -101,6 +101,21 @@ git commit -m "Release <version>: <short summary of headline changes>"
 
 Do not push unless the user asks.
 
+## Step 6b — Build the Chrome Web Store zip
+
+```bash
+mkdir -p release
+git archive --format=zip -o release/tabosaurus-<version>.zip HEAD \
+  manifest.json background.js page-indicator.js LICENSE \
+  dashboard sidebar spotlight share icons fonts
+unzip -l release/tabosaurus-<version>.zip | grep -c manifest.json
+```
+
+Expect `1`. Built from the commit, so uncommitted files and `.DS_Store`
+never ship. `release/` is gitignored. The user uploads the zip at the Chrome
+Web Store developer dashboard — never upload it yourself.
+
 ## Step 7 — Confirm
 
-One line: new version, branch, commit hash, and that it was not pushed.
+One line: new version, branch, commit hash, zip path, and that it was not
+pushed.

@@ -55,7 +55,7 @@ A small on-page **project pill** shows which Project the current tab belongs to.
 
 ## Install
 
-Tabosaurus isn't on the Chrome Web Store yet. To load it from source:
+Tabosaurus is in review for the Chrome Web Store. Until it's listed, load it from source:
 
 1. Download or clone this repository.
 2. Open `chrome://extensions` and turn on **Developer mode** (top right).

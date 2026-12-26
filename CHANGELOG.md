@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.4.5
+
+- Chrome Web Store preparation. Tabosaurus is in review for the store.
+- Docs: `INSTALL.md` explains how to move from the unpacked copy to the store
+  version, using Export and Import JSON.
+- Website: new privacy policy page (`docs/privacy.html`), linked from the
+  site footer.
+- Store: listing copy and screenshots in `store/`.
+- Release: `/release` builds a store zip (`release/tabosaurus-<version>.zip`)
+  from the release commit with `git archive`.
+- Dashboard: the Settings Shortcuts list labels the toolbar icon command as
+  "Open Tabosaurus (toolbar icon)" instead of `_execute_action`. Unset
+  shortcuts show "Not set", and the reason is in a tooltip.
+- Dashboard: shortcut keys are right-aligned in monospace.
+- README: install section notes the store review.
+
 ## 0.4.4
 
 - New: `starPrompt` setting (default `true`). This is a deliberate,
