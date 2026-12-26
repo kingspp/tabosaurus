@@ -348,6 +348,16 @@
     $('#merge-status').textContent = mergedOnce ? $('#merge-status').textContent : `${rest.length - new Set(rest.map(t => norm(t.u))).size} duplicates · ${live.length - rest.length} match a pattern`;
     $('#merge-reset').hidden = !mergedOnce;
   }
+  // After the fade-out, drop the closed squares and glide the survivors into the gaps (FLIP).
+  function compactHerd() {
+    const els = $$('#herd i'), before = new Map(els.map(e => [e, e.getBoundingClientRect()]));
+    els.forEach(e => e.classList.contains('gone') && e.remove());
+    const kept = els.filter(e => e.isConnected);
+    if (reduced) return;
+    kept.forEach(e => { const a = before.get(e), b = e.getBoundingClientRect(); e.style.transition = 'none'; e.style.transform = `translate(${a.left - b.left}px, ${a.top - b.top}px)`; });
+    $('#herd').getBoundingClientRect(); // commit the start positions
+    kept.forEach(e => { e.style.transition = ''; e.classList.add('fly'); e.style.transform = ''; });
+  }
   function runMerge() {
     const m = matcher(), seen = new Set();
     let dup = 0, pat = 0;
@@ -364,7 +374,7 @@
     requestAnimationFrame(step);
     mergedOnce = true;
     $('#merge-status').textContent = `Closed ${dup + pat}: ${dup} duplicates, ${pat} matched a pattern`;
-    setTimeout(renderRules, reduced ? 0 : 1150);
+    setTimeout(() => { compactHerd(); renderRules(); }, reduced ? 0 : 1150);
     toast(`/merge closed ${dup + pat} tabs. ${left} left.`);
   }
   $('#rule-add').addEventListener('submit', e => {

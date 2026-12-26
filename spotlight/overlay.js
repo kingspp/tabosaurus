@@ -525,7 +525,18 @@
       if (p < 1) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
-    setTimeout(() => { if (subMode?.kind !== 'merge') return; mergeBusy = false; renderMerge(true); }, 1150);
+    setTimeout(() => {
+      if (subMode?.kind !== 'merge') return;
+      // FLIP: drop the closed squares, then glide the survivors into the gaps.
+      const herd = root.getElementById('herd'), els = [...herd.children], before = new Map(els.map(e => [e, e.getBoundingClientRect()]));
+      els.forEach(e => e.classList.contains('gone') && e.remove());
+      const kept = els.filter(e => e.isConnected);
+      kept.forEach(e => { const a = before.get(e), b = e.getBoundingClientRect(); e.style.transition = 'none'; e.style.transform = `translate(${a.left - b.left}px, ${a.top - b.top}px)`; e.style.setProperty('--d', '0ms'); });
+      herd.getBoundingClientRect(); // commit the start positions
+      kept.forEach(e => { e.style.transition = ''; e.classList.add('fly'); e.style.transform = ''; });
+      mergeBusy = false;
+      renderMerge();
+    }, 1150);
   }
 
   root.getElementById('rule-list').addEventListener('click', async e => {
