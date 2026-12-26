@@ -8,9 +8,19 @@
 (function (root) {
   root.TABOSAURUS_CHANGELOG = [
     {
-      version: '0.4.1',
+      version: '0.4.2',
       date: 'Dec 2026',
       tag: 'Latest',
+      items: [
+        'Startup is much faster when you have thousands of tabs.',
+        'Tabosaurus now forgets old one-off pages it was tracking, so saved data stays small and saving stays fast. Pages you\'ve opened often are never forgotten.',
+        'If saving ever fails because storage is full, Tabosaurus frees space and tries again instead of silently stopping.',
+        'Fewer background saves while pages load, so the sidebar and dashboard redraw less often.',
+      ],
+    },
+    {
+      version: '0.4.1',
+      date: 'Dec 2026',
       items: [
         'New in Settings: a "Hide from Spotlight" tab under URL rules. Tabs that match a rule no longer appear in Spotlight, including search, recents, pinned, and notifications, but they stay in their projects.',
       ],
