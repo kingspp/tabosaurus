@@ -20,6 +20,7 @@ Project-specific guidance for Claude working in this repo. Read [`AGENTS.md`](AG
 4. **Don't regress the history-vs-saved differentiator** (`isKeepWorthy` / `recordOpen` / `onRemoved` in `background.js`). Closed Inbox tabs are discarded unless the user signalled intent or reopens them often (frequency ≥ `keepThreshold`). `tests/lifecycle.test.js` guards this.
 5. **New opinionated behavior ships behind a `DEFAULT_SETTINGS` flag**, defaulting to current behavior.
 6. **Defer to Chrome** for tab suspension (Memory Saver); don't use native tab groups.
+7. **Never bump the version or edit the changelogs in a branch.** Add a `changes/<branch>.md` fragment (format in [`changes/README.md`](changes/README.md)). CI releases after merge to `main`.
 
 ## Always add a test for new/changed behavior
 
