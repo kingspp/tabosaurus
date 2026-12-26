@@ -68,6 +68,7 @@ export function installChrome({ liveTabs = [] } = {}) {
     badgeText:     [],
     badgeColor:    [],
     badgeTitle:    [],
+    storageSet:    [],
   };
 
   // Per-window state persisted by windows.update ({state, focused}); a window is
@@ -104,6 +105,8 @@ export function installChrome({ liveTabs = [] } = {}) {
           return out;
         },
         async set(obj) {
+          calls.storageSet.push(Object.keys(obj));
+          if (handle.failNextSets > 0) { handle.failNextSets--; throw new Error('QUOTA_BYTES quota exceeded'); }
           // Deep-clone on the way in to mimic the structured-clone Chrome does,
           // so tests can't accidentally hold a live reference to internal state.
           for (const [k, v] of Object.entries(obj)) {
@@ -278,7 +281,8 @@ export function installChrome({ liveTabs = [] } = {}) {
 
   globalThis.chrome = chrome;
 
-  return {
+  const handle = {
+    failNextSets: 0, // opt-in: the next N storage.local.set calls reject
     chrome,
     listeners,
     store,
@@ -297,6 +301,7 @@ export function installChrome({ liveTabs = [] } = {}) {
     },
     addOpenTab(tab) { const t = { windowId: 1, ...tab }; openTabs.set(t.id, t); return t; },
   };
+  return handle;
 }
 
 /**

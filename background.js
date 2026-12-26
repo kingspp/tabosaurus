@@ -41,6 +41,7 @@ const DEFAULT_SETTINGS = {
   sensitiveWindow:      false,     // auto-move sensitive tabs into one dedicated window
   sensitiveUrls:        [],        // regex strings; tabs whose URL matches are sensitive
   spotlightHideUrls:    [],        // URL rules; tabs whose URL matches are hidden from Spotlight
+  urlStatsRetentionDays: 90,       // drop open-counts below keepThreshold untouched this long; 0 = never prune
 };
 
 // URL rules: {type:'domain'|'startswith'|'contains'|'regex', value, enabled}.
@@ -162,6 +163,8 @@ async function loadState() {
     state.stats = state.stats || { totalMerged: 0, mergeEvents: [] };
     state.urlStats = state.urlStats || {};
     migrateHistorySplit();
+    const retentionDays = state.settings.urlStatsRetentionDays;
+    if (retentionDays > 0) pruneUrlStats(retentionDays * 86_400_000);
     ensureRuntimeFields();
     recomputeSensitive();
     // One-time: adopt active-project routing as the default workflow. Runs once;
@@ -338,9 +341,31 @@ function schedSave() {
   saveTimer = setTimeout(commitSave, 400);
 }
 
+// Drop open-counts that can't change a keep decision: below keepThreshold, not
+// the URL of any entry, and (when maxAgeMs is given) untouched for that long.
+function pruneUrlStats(maxAgeMs = 0) {
+  const threshold = state.settings?.keepThreshold ?? 3;
+  const cutoff = Date.now() - maxAgeMs;
+  const owned = new Set(Object.values(state.tabs).map(e => normUrl(e.url)));
+  for (const [k, s] of Object.entries(state.urlStats)) {
+    if (s.count < threshold && (s.lastOpenedAt || 0) < cutoff && !owned.has(k)) delete state.urlStats[k];
+  }
+}
+
 async function commitSave() {
   clearTimeout(saveTimer);
-  await chrome.storage.local.set({ tabosaurusState: state });
+  try {
+    await chrome.storage.local.set({ tabosaurusState: state });
+  } catch (err) {
+    // Likely the ~10 MB quota: shed all low-count urlStats and retry once.
+    console.error('Tabosaurus: state write failed, pruning urlStats and retrying', err);
+    try {
+      pruneUrlStats();
+      await chrome.storage.local.set({ tabosaurusState: state });
+    } catch (err2) {
+      console.error('Tabosaurus: state write failed again, giving up', err2);
+    }
+  }
   updateActionBadge(); // keep the toolbar badge in sync with the active project
 }
 
@@ -1001,6 +1026,8 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
     }
     return;
   }
+  const before = JSON.stringify(entry);
+  let dirty = false; // the timing block may touch a different entry than `entry`
   // Record load completion timing
   if (changeInfo.status === 'complete') {
     const pending = pendingLoads.get(tabId);
@@ -1009,13 +1036,14 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
       const e = state.tabs[pending.entryId] ?? entry;
       if (e) {
         if (pending.isRestore) {
+          dirty = true;
           const prev  = e.restoreLoadMs ?? ms;
           const count = e.restoreCount  || 0;
           e.restoreLoadMs = Math.round((prev * count + ms) / (count + 1));
           e.restoreCount  = count + 1;
           e.lastRestoreAt = Date.now();
         } else {
-          if (e.firstLoadMs === null) e.firstLoadMs = ms;
+          if (e.firstLoadMs === null) { e.firstLoadMs = ms; dirty = true; }
         }
       }
       pendingLoads.delete(tabId);
@@ -1029,7 +1057,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
   entry.letter = c.letter; entry.cb = c.cb; entry.cf = c.cf;
   refreshNotification(entry, tab.audible);
   if (changeInfo.url) refreshSensitive(entry);
-  schedSave();
+  if (dirty || JSON.stringify(entry) !== before) schedSave();
   if (changeInfo.url) await routeSensitive(entry);
 });
 
