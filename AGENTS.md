@@ -27,6 +27,7 @@ There is **no build step** and **no runtime dependencies**. Vanilla JS only.
 | Run the extension | `chrome://extensions` → enable Developer mode → "Load unpacked" → select `tabosaurus/`. After edits, click reload (↻) on the card. |
 | Run tests | `cd tabosaurus && npm test` (equivalently `node --test`). Requires Node 18+ (developed on Node 22). No `npm install` needed. |
 | Run one test file | `node --test tests/lifecycle.test.js` |
+| Run the PR checks locally | `python3 manage.py check` (fragment format, no version bump, consistency, tests). `python3 manage.py build X.Y.Z` rebuilds a release zip from its tag. See [`docs/development.md`](docs/development.md#releases). |
 
 The `package.json` exists ONLY to (a) mark the folder as ES modules so the test harness can re-import `background.js` per test, and (b) provide `npm test`. Chrome ignores it. Do not add runtime dependencies.
 
@@ -68,9 +69,10 @@ Map of test files: `lifecycle` (tab create/close, keep-vs-discard, frequency), `
 | `docs/specs/` | Dated design specs (`YYYY-MM-DD-<topic>-design.md`). |
 | `store/` | Chrome Web Store listing copy and screenshots. Not shipped in the extension zip. |
 | `.claude/skills/` | Project skills (e.g. `release`). Put new project skills here as `<name>/SKILL.md`, not as zipped `.skill` files. |
-| `release/` | Web Store zips built by the release skill (gitignored). |
+| `release/` | Web Store zips built by `manage.py build` (gitignored). |
 | `changes/` | One release-note fragment per PR (`changes/README.md`). CI folds them into the version and changelogs after merge. |
 | `scripts/release.mjs`, `.github/workflows/` | Post-merge release automation and PR checks. |
+| `manage.py` | Local dev helper: tests, PR checks, zip rebuilds (Python 3 stdlib, dev-only). |
 | `experiments/` | Local prototypes, not part of the extension. |
 
 ## Gotchas

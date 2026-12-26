@@ -33,10 +33,10 @@ Your job is to write the branch's fragment. Format and rules:
      existing entries.
    - `## User` holds plain-language sentences for the in-app changelog. Leave
      it out for internal-only changes.
-3. Verify:
+3. Verify (runs the PR checks locally: fragment format, no version bump,
+   version/changelog/ship-list consistency, then the tests):
    ```bash
-   node scripts/release.mjs --check
-   npm test
+   python3 manage.py check
    ```
 4. Commit the fragment: `git add changes/<name>.md && git commit -m "Add release notes for <topic>"`.
    Do not push unless the user asks.
@@ -47,14 +47,12 @@ the current `main` version.
 
 ## Store zip
 
-CI attaches `tabosaurus-<version>.zip` to each GitHub Release. To build one
-locally from a commit, for example before CI existed:
+CI attaches `tabosaurus-<version>.zip` to each GitHub Release. To rebuild one
+locally from its tag (byte-identical to CI's, so the sha256 matches):
 
 ```bash
-mkdir -p release
-git archive --format=zip -o release/tabosaurus-<version>.zip HEAD \
-  manifest.json background.js page-indicator.js LICENSE \
-  dashboard sidebar spotlight share icons fonts
+git fetch --tags
+python3 manage.py build <version>
 ```
 
 The user uploads the zip to the Chrome Web Store dashboard. Never upload it
