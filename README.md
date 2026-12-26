@@ -4,6 +4,8 @@
 
 **[Website](https://kingspp.github.io/tabosaurus/)** · **[Install](#install)** · **[Changelog](CHANGELOG.md)** · **[Docs](docs/architecture.md)**
 
+> 100% local, always: your data stays with you, so I can't see you. A ⭐ on GitHub is how I know Tabosaurus helped and is worth more of my time. **[Star it here](https://github.com/kingspp/tabosaurus)**.
+
 ![Tabosaurus Spotlight: one search over open tabs, saved tabs, bookmarks, and history](docs/images/landing-hero.png)
 
 Tabosaurus is an open-source Chrome extension 🙂 that manages the tabs you actually have open. Vertical tabs sit in a side panel, grouped by Project, so the tab strip stops eating your screen. The unit of organization is a **Project**, an initiative like "Kafka migration" that spans a notebook, a pull request, a cloud console, and a doc. It isn't a bookmark manager or a session archive: tabs you keep returning to are saved, and one-off browsing is discarded.

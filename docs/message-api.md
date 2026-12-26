@@ -24,6 +24,8 @@ Every entry is `chrome.runtime.sendMessage({ type, ...args })` → `{ ok, ... }`
 | `closeSafely` | — | Snapshot every project's window layout, then close all tabs — reopen later intact. |
 | `parkProject` | `projectId` | Snapshot and close just one project's live tabs (entries kept); `restoreProject` reopens them. |
 | `updateSettings` | `settings` | Merge into `state.settings`. |
+| `getStarPrompt` | — | Returns `{ show, merged, projects }`: whether the one-time star note is due (see `starPrompt` in [Settings](settings.md)) and the local stats it quotes. |
+| `answerStarPrompt` | `answer` | `'star'` or `'never'` stops the note for good; `'later'` snoozes it 30 days once, a second `'later'` stops it. Stored in `state.starPrompt`, which a Replace import keeps. |
 | `setViewedProject` | `projectId` | Set the active project (the sidebar's "Working in" project, where new tabs land). |
 | `setProjectSensitive` | `projectId, sensitive` | Mark/unmark a Project as sensitive; recomputes every entry's `sensitive` flag and routes tabs if the sensitive window is on. |
 | `toggleSensitiveSite` | `url` | Add or remove `^https?://<host>/` in `sensitiveUrls`. Returns `{ added, pattern }`. |

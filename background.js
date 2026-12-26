@@ -42,7 +42,18 @@ const DEFAULT_SETTINGS = {
   sensitiveUrls:        [],        // regex strings; tabs whose URL matches are sensitive
   spotlightHideUrls:    [],        // URL rules; tabs whose URL matches are hidden from Spotlight
   urlStatsRetentionDays: 90,       // drop open-counts below keepThreshold untouched this long; 0 = never prune
+  starPrompt:           true,      // one-time "star on GitHub" ask on the dashboard; on by default (owner-approved exception to off-by-default)
 };
+
+// Star prompt: ask once Tabosaurus has proven itself locally. Nothing is sent anywhere.
+const STAR_AFTER_MS  = 7 * 86_400_000;
+const STAR_SNOOZE_MS = 30 * 86_400_000;
+const starState = () => (state.starPrompt ||= { since: Date.now(), snoozedUntil: 0, done: false });
+function starPromptDue(now = Date.now()) {
+  const sp = starState();
+  const earned = (state.stats?.totalMerged || 0) >= 25 || state.projectOrder.length - 1 >= 3;
+  return !!state.settings.starPrompt && !sp.done && now - sp.since >= STAR_AFTER_MS && now >= sp.snoozedUntil && earned;
+}
 
 // URL rules: {type:'domain'|'startswith'|'contains'|'regex', value, enabled}.
 // A bare string (legacy) is a regex rule. Returns a url => bool test, or null if unusable.
@@ -176,6 +187,7 @@ async function loadState() {
   } else {
     state = freshState();
   }
+  starState();
 }
 
 // One-time cleanup for installs that predate the history/saved split.
@@ -294,8 +306,8 @@ function sanitizeImported(s) {
 
 // Replace: the backup becomes the entire state.
 function replaceImport(incoming) {
-  const { sensitiveWindowId, shareMode } = state;   // runtime fields survive an import
-  state = { ...sanitizeImported(incoming), sensitiveWindowId, shareMode };
+  const { sensitiveWindowId, shareMode, starPrompt } = state;   // runtime fields (and the star answer) survive an import
+  state = { ...sanitizeImported(incoming), sensitiveWindowId, shareMode, starPrompt };
 }
 
 // Merge: fold the backup into the current state without clobbering it.
@@ -1846,6 +1858,19 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const hideChanged = JSON.stringify(was.spotlightHideUrls) !== JSON.stringify(now.spotlightHideUrls);
         if (urlsChanged || hideChanged || was.sensitiveMarkers !== now.sensitiveMarkers) recomputeSensitive(was.sensitiveMarkers);
         if (now.sensitiveWindow && (!was.sensitiveWindow || urlsChanged)) await sweepSensitive();
+        await commitSave();
+        sendResponse({ ok: true });
+        break;
+      }
+
+      case 'getStarPrompt':
+        sendResponse({ ok: true, show: starPromptDue(), merged: state.stats?.totalMerged || 0, projects: state.projectOrder.length - 1 });
+        break;
+
+      case 'answerStarPrompt': {   // 'star' | 'never' end it; 'later' snoozes once, a second 'later' ends it
+        const sp = starState();
+        if (msg.answer === 'later' && !sp.snoozedUntil) sp.snoozedUntil = Date.now() + STAR_SNOOZE_MS;
+        else sp.done = true;
         await commitSave();
         sendResponse({ ok: true });
         break;
