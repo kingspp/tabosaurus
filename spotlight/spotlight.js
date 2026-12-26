@@ -18,6 +18,7 @@ const COMMANDS = [
   { glyph: '❏',  label: 'Open side by side',        kbd: '',      action: 'sideBySide'     },
   { glyph: '+',  label: 'New project',               kbd: '',      action: 'newProject'     },
   { glyph: '▦',  label: 'Open dashboard',            kbd: '⌥⇧D',  action: 'openDashboard'  },
+  { glyph: '◔',  label: '/stat — Open statistics',   kbd: '',      action: 'openStats'      },
   { glyph: '⧉',  label: 'Merge duplicate tabs',      kbd: '',      action: 'mergeDuplicates' },
   { glyph: '⏻',  label: 'Close everything safely',  kbd: '',      action: 'closeSafely'    },
   { glyph: '⚿',  label: 'Mark this site sensitive',  kbd: '',      action: 'toggleSensitiveSite' },
@@ -190,7 +191,7 @@ function getNotificationTabs() {
   if (!tabosaurusState?.tabs) return [];
   return Object.values(tabosaurusState.tabs)
     .filter(t => t.liveTabId !== null && ((t.unreadCount || 0) > 0 || t.audible) &&
-        !(tabosaurusState.shareMode?.on && t.sensitive))
+        !(tabosaurusState.shareMode?.on && t.sensitive) && !t.spotlightHidden)
     .sort((a, b) => (b.unreadCount || 0) - (a.unreadCount || 0))
     .slice(0, 8);
 }
@@ -640,6 +641,10 @@ async function runCommand(action) {
       break;
     case 'openDashboard':
       await chrome.runtime.sendMessage({ type: 'openDashboard' });
+      window.close();
+      break;
+    case 'openStats':
+      await chrome.runtime.sendMessage({ type: 'openDashboard', view: 'stats' });
       window.close();
       break;
     case 'closeSafely':

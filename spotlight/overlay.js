@@ -38,6 +38,7 @@
     { glyph: '❏',  label: 'Open side by side',        kbd: '',     action: 'sideBySide'      },
     { glyph: '+',  label: 'New project',               kbd: '',     action: 'newProject'      },
     { glyph: '▦',  label: 'Open dashboard',            kbd: '⌥⇧D', action: 'openDashboard'   },
+    { glyph: '◔',  label: '/stat — Open statistics',   kbd: '',     action: 'openStats'       },
     { glyph: '⧉',  label: 'Merge duplicate tabs',     kbd: '',     action: 'mergeDuplicates' },
     { glyph: '⇅',  label: 'Order tabs',               kbd: '',     action: 'orderTabs'       },
     { glyph: '⏻',  label: 'Close everything safely',  kbd: '',     action: 'closeSafely'     },
@@ -852,7 +853,7 @@
     if (!tabosaurusState?.tabs) return [];
     return Object.values(tabosaurusState.tabs)
       .filter(t => t.liveTabId !== null && ((t.unreadCount || 0) > 0 || t.audible) &&
-        !(tabosaurusState.shareMode?.on && t.sensitive))
+        !(tabosaurusState.shareMode?.on && t.sensitive) && !t.spotlightHidden)
       .sort((a, b) => (b.unreadCount || 0) - (a.unreadCount || 0))
       .slice(0, 8);
   }
@@ -1306,6 +1307,8 @@
         enterProjectPicker(); break;
       case 'openDashboard':
         await sendMsg({ type: 'openDashboard' }); close(); break;
+      case 'openStats':
+        await sendMsg({ type: 'openDashboard', view: 'stats' }); close(); break;
       case 'closeSafely':
         if (confirm('Close all tabs safely? Your projects will be saved.')) {
           await sendMsg({ type: 'closeSafely' }); close();

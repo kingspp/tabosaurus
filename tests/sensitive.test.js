@@ -52,6 +52,18 @@ test('entry.sensitive follows sensitiveUrls regex; invalid patterns are dropped'
   assert.equal(s.tabs.a.sensitive, false);
 });
 
+test('entry.spotlightHidden follows spotlightHideUrls and clears when the rule is removed', async () => {
+  const mock = await boot(setup());
+  await send(mock, { type: 'updateSettings', settings: { spotlightHideUrls: [{ type: 'domain', value: 'secret.example', enabled: true }] } });
+  let s = await getState(mock);
+  assert.equal(s.tabs.s.spotlightHidden, true);
+  assert.equal(s.tabs.a.spotlightHidden, false);
+  assert.equal(s.tabs.s.sensitive, false);
+  await send(mock, { type: 'updateSettings', settings: { spotlightHideUrls: [] } });
+  s = await getState(mock);
+  assert.equal(s.tabs.s.spotlightHidden, false);
+});
+
 test('a new tab entry is flagged on creation and on URL change', async () => {
   const mock = await boot(setup({ sensitiveUrls: ['secret\\.example'] }));
   mock.addOpenTab({ id: 200, windowId: 1, url: SECRET });

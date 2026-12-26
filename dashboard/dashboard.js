@@ -42,7 +42,10 @@ async function init() {
   versionBadge.addEventListener('click', () => openChangelogModal(version));
   applyTheme();
   wireUI();
+  const fromHash = () => { if (location.hash === '#stats') setView('stats'); };
+  window.addEventListener('hashchange', fromHash);
   render();
+  fromHash();
 }
 
 chrome.storage.onChanged.addListener((changes, area) => {
@@ -741,14 +744,24 @@ function buildTabRow(tab) {
   return row;
 }
 
+// Serve favicons from Chrome's local cache (needs the "favicon" permission) instead of
+// re-fetching tab.favIconUrl from the site: no network, no console errors for dead hosts.
+function localFaviconSrc(tab) {
+  if (!tab.favIconUrl) return '';
+  if (tab.favIconUrl.startsWith('data:')) return tab.favIconUrl;
+  if (!tab.favIconUrl.startsWith('https://') || !tab.url) return '';
+  return chrome.runtime.getURL(`/_favicon/?pageUrl=${encodeURIComponent(tab.url)}&size=32`);
+}
+
 function buildFavicon(tab) {
   const wrap = document.createElement('div');
   wrap.className = 'row-fav';
-  if (tab.favIconUrl && (tab.favIconUrl.startsWith('https://') || tab.favIconUrl.startsWith('data:'))) {
+  const src = localFaviconSrc(tab);
+  if (src) {
     wrap.style.background = 'rgba(255,255,255,0.06)';
     const img = document.createElement('img');
     img.className = 'row-fav-img';
-    img.src = tab.favIconUrl;
+    img.src = src;
     img.onerror = () => {
       wrap.style.background = tab.cb || 'rgba(255,255,255,0.08)';
       wrap.style.color       = tab.cf || '#c9cace';
@@ -1130,9 +1143,10 @@ function renderStatsView(showRefreshBtn = false) {
       fav.className = 'stats-load-fav';
       fav.style.cssText = `background:${t.cb};color:${t.cf}`;
       fav.textContent = t.letter || '?';
-      if (t.favIconUrl) {
+      const favSrc = localFaviconSrc(t);
+      if (favSrc) {
         const img = document.createElement('img');
-        img.src = t.favIconUrl;
+        img.src = favSrc;
         img.style.cssText = 'width:14px;height:14px;object-fit:contain;border-radius:3px';
         img.onerror = () => { img.remove(); };
         fav.innerHTML = '';
@@ -1317,11 +1331,6 @@ function renderLayoutsView() {
 const CHANGELOG = globalThis.TABOSAURUS_CHANGELOG;
 
 const SETTINGS_SPEC = [
-  { group: 'Restore & resume', items: [
-    { key: 'restoreWindowLayout',  label: 'Restore window layout',       desc: 'Reopen each project with tabs back in the windows they came from.',          kind: 'toggle' },
-    { key: 'restoreWindowBounds',  label: 'Restore exact window bounds', desc: 'Place windows where they were. Off = OS positions them.',                    kind: 'toggle' },
-    { key: 'lazyRestore',          label: 'Lazy restore',                desc: 'Load tabs when first clicked. Off = open all at once.',                      kind: 'toggle' },
-  ]},
   { group: 'Tabs & routing', items: [
     { key: 'routingMode',          label: 'New-tab routing',             desc: 'Where freshly opened tabs land before you file them.',
       kind: 'seg', opts: [{ value:'inbox', label:'Inbox-first' }, { value:'project', label:'Active project' }] },
@@ -1415,6 +1424,8 @@ const RULE_TABS = [
     desc: '"Merge duplicates" also closes every tab matching an enabled rule.' },
   { key: 'sensitiveUrls',  label: 'Sensitive sites', unit: 'matching',
     desc: 'Tabs matching an enabled rule are treated as sensitive. "Mark this site sensitive" in Spotlight adds a Domain rule.' },
+  { key: 'spotlightHideUrls', label: 'Hide from Spotlight', unit: 'hidden',
+    desc: 'Tabs matching an enabled rule never appear in Spotlight search or lists. They stay in your projects.' },
 ];
 const RULE_TYPES = [
   { value: 'domain',     label: 'Domain',      ph: 'example.com (includes subdomains)' },
@@ -1492,6 +1503,8 @@ function buildRulesPanel() {
     });
     summary.textContent = spec.key === 'mergeCloseUrls'
       ? `Merge duplicates would close ${res.total} tab${res.total === 1 ? '' : 's'} matched by these rules now`
+      : spec.key === 'spotlightHideUrls'
+      ? `${res.total} tab${res.total === 1 ? '' : 's'} currently hidden from Spotlight by these rules`
       : `${res.total} tab${res.total === 1 ? '' : 's'} currently treated as sensitive by these rules`;
   });
   return card;

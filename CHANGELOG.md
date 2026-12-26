@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.4.1
+
+- New: `spotlightHideUrls` setting (URL rules, same `{type, value, enabled}`
+  shape as `sensitiveUrls`), edited under "Hide from Spotlight" in the
+  dashboard's URL rules. Tabs matching an enabled rule are hidden from
+  Spotlight search, recents, pinned and notification lists. They stay in
+  their projects.
+- Backend: `refreshSensitive` derives `entry.spotlightHidden` from the rules,
+  like `entry.sensitive`. It is recomputed when the rules change, and
+  `updateSettings` and `sanitizeImported` clean the list.
+- Backend: `spotlight/rank.js` filters `spotlightHidden` tabs out of every
+  list, in addition to Share-mode sensitive tabs.
+- Tests: `tests/sensitive.test.js` and `tests/spotlight-rank.test.js` cover the
+  rule matching and the Spotlight filter.
+
+## 0.4.0
+
+- New: Spotlight `/stat` command ("Open statistics") opens the dashboard on
+  its Statistics view. The dashboard reads `#stats` from its URL, and the
+  `openDashboard` message takes an optional `view`. If a dashboard tab is
+  already open, it is re-targeted to the view.
+- Changed: dashboard favicons come from Chrome's local favicon cache
+  (`_favicon` endpoint, new `favicon` permission in `manifest.json`) instead
+  of re-fetching each tab's `favIconUrl`. Opening the dashboard makes no
+  favicon requests and logs no console errors for unreachable hosts.
+  `data:` icons still render directly.
+- Fix: Spotlight `/merge` closing animation. Surviving tabs glide into the
+  gaps left by closed ones (FLIP) instead of jumping.
+- Docs: GitHub Pages `/merge` demo mirrors the Spotlight animation, and
+  heading fixes on the site.
+- Tests: `tests/open-dashboard-view.test.js` covers both `openDashboard` paths.
+
 ## 0.3.20
 
 - New: Settings sidebar in the dashboard gains "Report a bug / feedback", which
