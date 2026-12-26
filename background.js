@@ -1143,16 +1143,17 @@ async function openSpotlight() {
 
 // ─── Dashboard tab ────────────────────────────────────────────────────────────
 
-async function openDashboard() {
+async function openDashboard(view) {
+  const url = chrome.runtime.getURL('dashboard/dashboard.html') + (view ? `#${view}` : '');
   if (dashboardTabId !== null) {
     try {
       const tab = await chrome.tabs.get(dashboardTabId);
-      await chrome.tabs.update(dashboardTabId, { active: true });
+      await chrome.tabs.update(dashboardTabId, view ? { active: true, url } : { active: true });
       await chrome.windows.update(tab.windowId, { focused: true });
       return;
     } catch { dashboardTabId = null; }
   }
-  const tab = await chrome.tabs.create({ url: chrome.runtime.getURL('dashboard/dashboard.html') });
+  const tab = await chrome.tabs.create({ url });
   dashboardTabId = tab.id;
   const cleanup = tId => { if (tId === dashboardTabId) { dashboardTabId = null; chrome.tabs.onRemoved.removeListener(cleanup); } };
   chrome.tabs.onRemoved.addListener(cleanup);
@@ -1303,7 +1304,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       }
 
       case 'openDashboard':
-        await openDashboard();
+        await openDashboard(msg.view);
         sendResponse({ ok: true });
         break;
 

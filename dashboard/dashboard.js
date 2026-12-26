@@ -42,7 +42,10 @@ async function init() {
   versionBadge.addEventListener('click', () => openChangelogModal(version));
   applyTheme();
   wireUI();
+  const fromHash = () => { if (location.hash === '#stats') setView('stats'); };
+  window.addEventListener('hashchange', fromHash);
   render();
+  fromHash();
 }
 
 chrome.storage.onChanged.addListener((changes, area) => {
@@ -741,14 +744,24 @@ function buildTabRow(tab) {
   return row;
 }
 
+// Serve favicons from Chrome's local cache (needs the "favicon" permission) instead of
+// re-fetching tab.favIconUrl from the site: no network, no console errors for dead hosts.
+function localFaviconSrc(tab) {
+  if (!tab.favIconUrl) return '';
+  if (tab.favIconUrl.startsWith('data:')) return tab.favIconUrl;
+  if (!tab.favIconUrl.startsWith('https://') || !tab.url) return '';
+  return chrome.runtime.getURL(`/_favicon/?pageUrl=${encodeURIComponent(tab.url)}&size=32`);
+}
+
 function buildFavicon(tab) {
   const wrap = document.createElement('div');
   wrap.className = 'row-fav';
-  if (tab.favIconUrl && (tab.favIconUrl.startsWith('https://') || tab.favIconUrl.startsWith('data:'))) {
+  const src = localFaviconSrc(tab);
+  if (src) {
     wrap.style.background = 'rgba(255,255,255,0.06)';
     const img = document.createElement('img');
     img.className = 'row-fav-img';
-    img.src = tab.favIconUrl;
+    img.src = src;
     img.onerror = () => {
       wrap.style.background = tab.cb || 'rgba(255,255,255,0.08)';
       wrap.style.color       = tab.cf || '#c9cace';
@@ -1130,9 +1143,10 @@ function renderStatsView(showRefreshBtn = false) {
       fav.className = 'stats-load-fav';
       fav.style.cssText = `background:${t.cb};color:${t.cf}`;
       fav.textContent = t.letter || '?';
-      if (t.favIconUrl) {
+      const favSrc = localFaviconSrc(t);
+      if (favSrc) {
         const img = document.createElement('img');
-        img.src = t.favIconUrl;
+        img.src = favSrc;
         img.style.cssText = 'width:14px;height:14px;object-fit:contain;border-radius:3px';
         img.onerror = () => { img.remove(); };
         fav.innerHTML = '';
