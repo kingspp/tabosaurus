@@ -133,6 +133,12 @@ function wireUI() {
   document.getElementById('nav-stats').addEventListener('click', () => setView('stats'));
   document.getElementById('nav-settings-link').addEventListener('click', () => setView('settings'));
 
+  // Pre-fill only version + browser string — never tab data, projects, or settings.
+  document.getElementById('nav-feedback').href = 'https://github.com/kingspp/tabosaurus/issues/new?' + new URLSearchParams({
+    labels: 'bug',
+    body: `**What happened?**\n\n\n**What did you expect?**\n\n\n**Steps to reproduce**\n1. \n\n---\nTabosaurus ${chrome.runtime.getManifest().version} · ${navigator.userAgent}`,
+  });
+
   // New project
   document.getElementById('btn-new-project').addEventListener('click', showNewProjForm);
   document.getElementById('new-proj-confirm').addEventListener('click', confirmNewProj);

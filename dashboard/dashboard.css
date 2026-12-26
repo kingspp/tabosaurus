@@ -330,6 +330,7 @@ html, body {
   font-size: 13px;
   transition: background 0.1s, color 0.1s;
 }
+a.nav-item { text-decoration: none; }
 .nav-item:hover { background: var(--accent-bg); color: var(--text); }
 .nav-item.active {
   background: var(--accent-bg);

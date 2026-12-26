@@ -74,7 +74,7 @@ Change any of these at `chrome://extensions/shortcuts`.
 
 ## Privacy
 
-Tab URLs, titles, and content never leave your machine. Everything is stored in `chrome.storage.local`. There's no server, no account, no cloud sync, and no analytics.
+Tab URLs, titles, and content never leave your machine. Everything is stored in `chrome.storage.local`. There's no server, no account, no cloud sync, and no analytics. The dashboard's "Report a bug" and "Star on GitHub" links just open GitHub in a new tab; the bug form is pre-filled with only the extension version and browser string, and nothing is sent until you submit it yourself.
 
 Tabosaurus asks for these permissions: `tabs` and `windows` (read and arrange tabs), `storage` (local state), `sidePanel` (Chrome side panel), `commands` (shortcuts), `history` and `bookmarks` (Spotlight search), and `scripting`, `activeTab`, and access to all sites (to show Spotlight and the project pill on the page you're on).
 
