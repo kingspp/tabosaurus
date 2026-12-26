@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.0
+
+- New: Spotlight `/stat` command ("Open statistics") opens the dashboard on
+  its Statistics view. The dashboard reads `#stats` from its URL, and the
+  `openDashboard` message takes an optional `view`. If a dashboard tab is
+  already open, it is re-targeted to the view.
+- Changed: dashboard favicons come from Chrome's local favicon cache
+  (`_favicon` endpoint, new `favicon` permission in `manifest.json`) instead
+  of re-fetching each tab's `favIconUrl`. Opening the dashboard makes no
+  favicon requests and logs no console errors for unreachable hosts.
+  `data:` icons still render directly.
+- Fix: Spotlight `/merge` closing animation. Surviving tabs glide into the
+  gaps left by closed ones (FLIP) instead of jumping.
+- Docs: GitHub Pages `/merge` demo mirrors the Spotlight animation, and
+  heading fixes on the site.
+- Tests: `tests/open-dashboard-view.test.js` covers both `openDashboard` paths.
+
 ## 0.3.20
 
 - New: Settings sidebar in the dashboard gains "Report a bug / feedback", which

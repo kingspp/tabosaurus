@@ -8,9 +8,18 @@
 (function (root) {
   root.TABOSAURUS_CHANGELOG = [
     {
-      version: '0.3.20',
+      version: '0.4.0',
       date: 'Dec 2026',
       tag: 'Latest',
+      items: [
+        'New in Spotlight: "/stat, Open statistics" opens the dashboard on the Statistics view.',
+        'The dashboard now shows site icons from Chrome\'s local cache, so it no longer contacts websites or logs errors for sites that are offline.',
+        'Fixed the Spotlight /merge closing animation. The remaining tabs now slide into the gaps left by the closed ones.',
+      ],
+    },
+    {
+      version: '0.3.20',
+      date: 'Dec 2026',
       items: [
         'New in the sidebar: "Report a bug / feedback" opens a pre-filled GitHub issue. The form includes only the extension version and your browser, never your tabs or settings. "Star on GitHub" opens the project page.',
       ],
