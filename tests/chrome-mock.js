@@ -313,7 +313,7 @@ export async function importBackground() {
  * Send a message to the background's onMessage handler and resolve with the
  * value it passes to sendResponse. Mirrors chrome.runtime.sendMessage.
  */
-export function send(mock, msg, sender = { id: 'test' }) {
+export function send(mock, msg, sender = { id: 'test', url: 'chrome-extension://test-id/dashboard/dashboard.html' }) {
   return new Promise((resolve, reject) => {
     let settled = false;
     const sendResponse = (resp) => { if (!settled) { settled = true; resolve(resp); } };

@@ -984,7 +984,7 @@ function renderStatsView(showRefreshBtn = false) {
     </div>
     <div class="stats-hl-sub">
       <span class="stats-hl-chip">~${fmtBytes(ramFreedMB)} freed</span>
-      <span class="stats-hl-chip">${stats.totalMerged || 0} dupes crushed</span>
+      <span class="stats-hl-chip">${Number(stats.totalMerged) || 0} dupes crushed</span>
       <span class="stats-hl-chip">Tracking ${daysSince} day${daysSince !== 1 ? 's' : ''}</span>
     </div>`;
   headline.appendChild(hlBody);
@@ -1206,7 +1206,7 @@ function renderStatsView(showRefreshBtn = false) {
   dupeStats.className = 'stats-dupe-nums';
   dupeStats.innerHTML = `
     <div class="stats-dupe-num">
-      <div class="stats-dupe-big">${stats.totalMerged || 0}</div>
+      <div class="stats-dupe-big">${Number(stats.totalMerged) || 0}</div>
       <div class="stats-dupe-lbl">all-time merged</div>
     </div>
     <div class="stats-dupe-num">

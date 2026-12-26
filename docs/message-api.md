@@ -2,6 +2,8 @@
 
 Every entry is `chrome.runtime.sendMessage({ type, ...args })` → `{ ok, ... }`.
 
+**Sender rule.** Only extension pages (sender URL under `chrome-extension://<id>/`, including the Spotlight iframe) may send any message. Content scripts running in web pages may send only `openSpotlight` and `getTabMarker`; everything else gets `{ ok: false, error: 'forbidden' }`.
+
 | Type | Args | Effect |
 |---|---|---|
 | `getState` | — | Returns the full `state`. |

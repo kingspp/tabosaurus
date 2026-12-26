@@ -13,7 +13,7 @@ test('splitCurrentTab snaps sender window left and opens same URL on the right',
   const resp = await send(
     mock,
     { type: 'splitCurrentTab' },
-    { id: 'test', tab: senderTab },
+    { id: 'test', url: 'chrome-extension://test-id/spotlight/frame.html', tab: senderTab },
   );
 
   assert.ok(resp.ok, 'handler should respond ok');

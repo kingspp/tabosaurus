@@ -198,7 +198,7 @@ function getNotificationTabs() {
 
 function notifIndicator(tab) {
   if ((tab.unreadCount || 0) > 0) {
-    return `<span class="notif-badge">${tab.unreadCount > 99 ? '99+' : tab.unreadCount}</span>`;
+    return `<span class="notif-badge">${Number(tab.unreadCount) > 99 ? '99+' : Number(tab.unreadCount)}</span>`;
   }
   return `<span class="notif-audio" title="Playing audio">♪</span>`;
 }
@@ -224,7 +224,7 @@ function renderNotificationResults(tabs) {
     const meta = document.createElement('div');
     meta.className = 'tab-meta';
     meta.innerHTML = `
-      ${proj ? `<div class="proj-tag"><span class="proj-dot" style="background:${proj.color}"></span>${esc(proj.name)}</div>` : ''}
+      ${proj ? `<div class="proj-tag"><span class="proj-dot" style="background:${esc(proj.color)}"></span>${esc(proj.name)}</div>` : ''}
       ${notifIndicator(tab)}`;
     const closeBtn = document.createElement('button');
     closeBtn.className = 'tab-close';
@@ -262,7 +262,7 @@ function renderPinnedResults(tabs) {
     const meta = document.createElement('div');
     meta.className = 'tab-meta';
     meta.innerHTML = `
-      ${proj ? `<div class="proj-tag"><span class="proj-dot" style="background:${proj.color}"></span>${esc(proj.name)}</div>` : ''}
+      ${proj ? `<div class="proj-tag"><span class="proj-dot" style="background:${esc(proj.color)}"></span>${esc(proj.name)}</div>` : ''}
       <div class="state-tag" style="color:${isLive ? '#5ed0a4' : '#7a7b82'}">
         <span class="state-dot" style="background:${isLive ? '#3ac08a' : '#5a5b62'}"></span>
         ${isLive ? 'Open' : 'Saved'}
@@ -307,7 +307,7 @@ function renderTabResults(tabs) {
       const meta = document.createElement('div');
       meta.className = 'tab-meta';
       meta.innerHTML = `
-        ${proj ? `<div class="proj-tag"><span class="proj-dot" style="background:${proj.color}"></span>${esc(proj.name)}</div>` : ''}
+        ${proj ? `<div class="proj-tag"><span class="proj-dot" style="background:${esc(proj.color)}"></span>${esc(proj.name)}</div>` : ''}
         <div class="state-tag" style="color:${isLive ? '#5ed0a4' : '#7a7b82'}">
           <span class="state-dot" style="background:${isLive ? '#3ac08a' : '#5a5b62'}"></span>
           ${isLive ? 'Open' : 'Saved'}
