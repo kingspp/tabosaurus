@@ -243,3 +243,14 @@ test('share mode off or absent: sensitive tabs still shown', () => {
     assert.deepEqual(Rank.getTabResults(s, 'secret').map(t => t.id), ['sec2']);
   }
 });
+
+test('spotlightHidden tabs are hidden from pinned, recent and search, share mode or not', () => {
+  const s = makeState({ tabs: [
+    entry({ id: 'h', title: 'Hidden bank', spotlightHidden: true, pinned: true, liveTabId: 1 }),
+    entry({ id: 'h2', title: 'Hidden mail', spotlightHidden: true, liveTabId: 2 }),
+    entry({ id: 'ok', title: 'Hidden recipes', liveTabId: 3 }),
+  ] });
+  assert.deepEqual(Rank.getPinnedTabs(s).map(t => t.id), []);
+  assert.deepEqual(Rank.getTabResults(s, '').map(t => t.id), ['ok']);
+  assert.deepEqual(Rank.getTabResults(s, 'hidden').map(t => t.id), ['ok']);
+});

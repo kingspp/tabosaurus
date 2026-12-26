@@ -40,6 +40,7 @@ const DEFAULT_SETTINGS = {
   sensitiveMarkers:     true,      // red favicon on sensitive tabs (inert until something is marked)
   sensitiveWindow:      false,     // auto-move sensitive tabs into one dedicated window
   sensitiveUrls:        [],        // regex strings; tabs whose URL matches are sensitive
+  spotlightHideUrls:    [],        // URL rules; tabs whose URL matches are hidden from Spotlight
 };
 
 // URL rules: {type:'domain'|'startswith'|'contains'|'regex', value, enabled}.
@@ -63,6 +64,7 @@ function urlMatcher(list) {
 }
 const mergeCloseMatcher = () => urlMatcher(state.settings.mergeCloseUrls);
 const sensitiveMatcher  = () => urlMatcher(state.settings.sensitiveUrls);
+const spotlightHideMatcher = () => urlMatcher(state.settings.spotlightHideUrls);
 
 // Normalize to rule objects: trim, drop blanks, unknown types and regexes that don't compile.
 function cleanRules(list) {
@@ -154,6 +156,7 @@ async function loadState() {
     state.settings = { ...DEFAULT_SETTINGS, ...(state.settings || {}) };
     state.settings.mergeCloseUrls = cleanRules(state.settings.mergeCloseUrls);
     state.settings.sensitiveUrls  = cleanRules(state.settings.sensitiveUrls);
+    state.settings.spotlightHideUrls = cleanRules(state.settings.spotlightHideUrls);
     state.windowLayouts = state.windowLayouts || {};
     state.viewedProjectId = state.viewedProjectId || 'inbox';
     state.stats = state.stats || { totalMerged: 0, mergeEvents: [] };
@@ -278,7 +281,7 @@ function sanitizeImported(s) {
     tabs,
     windowLayouts: s.windowLayouts || {},
     viewedProjectId: projects[s.viewedProjectId] ? s.viewedProjectId : 'inbox',
-    settings: (() => { const o = { ...DEFAULT_SETTINGS, ...(s.settings || {}) }; o.mergeCloseUrls = cleanRules(o.mergeCloseUrls); o.sensitiveUrls = cleanRules(o.sensitiveUrls); return o; })(),
+    settings: (() => { const o = { ...DEFAULT_SETTINGS, ...(s.settings || {}) }; o.mergeCloseUrls = cleanRules(o.mergeCloseUrls); o.sensitiveUrls = cleanRules(o.sensitiveUrls); o.spotlightHideUrls = cleanRules(o.spotlightHideUrls); return o; })(),
     stats: s.stats || { totalMerged: 0, mergeEvents: [] },
     urlStats: s.urlStats || {},
     migratedHistorySplit: true,
@@ -452,7 +455,8 @@ async function showProjectToast(proj) {
 // entry.sensitive is derived: its project is marked, or its URL matches sensitiveUrls.
 // When the effective red-favicon marker flips, tell the page's content script
 // (it may not have one — errors swallowed).
-function refreshSensitive(entry, match = sensitiveMatcher(), markersBefore = state.settings.sensitiveMarkers) {
+function refreshSensitive(entry, match = sensitiveMatcher(), markersBefore = state.settings.sensitiveMarkers, hide = spotlightHideMatcher()) {
+  entry.spotlightHidden = !!(entry.url && hide(entry.url));   // derived like sensitive; Spotlight skips it
   const before = !!entry.sensitive && !!markersBefore;
   entry.sensitive = !!state.projects[entry.projectId]?.sensitive || !!(entry.url && match(entry.url));
   const now = entry.sensitive && !!state.settings.sensitiveMarkers;
@@ -464,8 +468,8 @@ function refreshSensitive(entry, match = sensitiveMatcher(), markersBefore = sta
 }
 
 function recomputeSensitive(markersBefore) {
-  const match = sensitiveMatcher();
-  for (const e of Object.values(state.tabs)) refreshSensitive(e, match, markersBefore);
+  const match = sensitiveMatcher(), hide = spotlightHideMatcher();
+  for (const e of Object.values(state.tabs)) refreshSensitive(e, match, markersBefore, hide);
 }
 
 // Share-mode filter for URLs from outside our entries (history, bookmarks, openUrl).
@@ -1196,7 +1200,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       // Dry run for the rule editor: how many tabs each rule (and all enabled rules) match right now.
       // `rules` is the editor's draft; falls back to the saved list. Merge-close also sees untracked open tabs.
       case 'countRuleMatches': {
-        const key = msg.key === 'mergeCloseUrls' ? 'mergeCloseUrls' : 'sensitiveUrls';
+        const key = ['mergeCloseUrls', 'spotlightHideUrls'].includes(msg.key) ? msg.key : 'sensitiveUrls';
         const rules = (Array.isArray(msg.rules) ? msg.rules : state.settings[key] || []).map(toRule);
         const pool = Object.values(state.tabs).filter(e => e.url).map(e => ({ url: e.url, title: e.title || e.url }));
         if (key === 'mergeCloseUrls') {
@@ -1778,11 +1782,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         }
         if ('mergeCloseUrls' in incoming) incoming.mergeCloseUrls = cleanRules(incoming.mergeCloseUrls);
         if ('sensitiveUrls'  in incoming) incoming.sensitiveUrls  = cleanRules(incoming.sensitiveUrls);
+        if ('spotlightHideUrls' in incoming) incoming.spotlightHideUrls = cleanRules(incoming.spotlightHideUrls);
         const was = state.settings;
         state.settings = { ...state.settings, ...incoming };
         const now = state.settings;
         const urlsChanged = JSON.stringify(was.sensitiveUrls) !== JSON.stringify(now.sensitiveUrls);
-        if (urlsChanged || was.sensitiveMarkers !== now.sensitiveMarkers) recomputeSensitive(was.sensitiveMarkers);
+        const hideChanged = JSON.stringify(was.spotlightHideUrls) !== JSON.stringify(now.spotlightHideUrls);
+        if (urlsChanged || hideChanged || was.sensitiveMarkers !== now.sensitiveMarkers) recomputeSensitive(was.sensitiveMarkers);
         if (now.sensitiveWindow && (!was.sensitiveWindow || urlsChanged)) await sweepSensitive();
         await commitSave();
         sendResponse({ ok: true });

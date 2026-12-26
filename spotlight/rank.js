@@ -28,8 +28,9 @@
     return (b.lastActiveAt ?? b.addedAt) - (a.lastActiveAt ?? a.addedAt);
   }
 
-  // Share mode hides sensitive tabs from every Spotlight list.
-  const hiddenWhileSharing = (state, t) => !!(state.shareMode && state.shareMode.on && t.sensitive);
+  // Hidden from every Spotlight list: tabs matching a spotlightHideUrls rule, and
+  // (in Share mode) sensitive tabs.
+  const hiddenWhileSharing = (state, t) => !!t.spotlightHidden || !!(state.shareMode && state.shareMode.on && t.sensitive);
 
   function getPinnedTabs(state) {
     if (!state || !state.tabs) return [];

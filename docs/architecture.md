@@ -83,6 +83,7 @@ TabEntry = {
   firstLoadMs, restoreLoadMs, restoreCount, lastRestoreAt,  // load-timing stats
   kept,         // true once the entry survived a close as "saved"
   sensitive,    // derived: project marked sensitive or URL matches sensitiveUrls
+  spotlightHidden, // derived: URL matches spotlightHideUrls; Spotlight skips it
   _countedUrl,  // internal: guards double-counting opens on SPA churn
 }
 ```

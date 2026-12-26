@@ -4,9 +4,9 @@ Every setting lives in `state.settings`, seeded from `DEFAULT_SETTINGS` in `back
 
 | Key | Default | Dashboard label | Effect |
 |---|---|---|---|
-| `restoreWindowLayout` | `true` | Restore window layout | Reopen each project with tabs back in the windows they came from. |
-| `restoreWindowBounds` | `true` | Restore exact window bounds | Place windows where they were. Off = the OS positions them. |
-| `lazyRestore` | `true` | Lazy restore | Load restored tabs when first clicked (background tabs are discarded on creation). Off = open all at once. |
+| `restoreWindowLayout` | `true` | _(not in UI)_ | Reopen each project with tabs back in the windows they came from. |
+| `restoreWindowBounds` | `true` | _(not in UI)_ | Place windows where they were. Off = the OS positions them. |
+| `lazyRestore` | `true` | _(not in UI)_ | Load restored tabs when first clicked (background tabs are discarded on creation). Off = open all at once. |
 | `routingMode` | `'project'` | New-tab routing | Where new tabs land: `'project'` (the active project) or `'inbox'`. |
 | `focusExistingTab` | `true` | Focus existing tab | Jump to an already-open tab instead of duplicating it. |
 | `openSideBySide` | `true` | "Open side by side" helper | Snap selected tabs into tiled windows. |
@@ -23,5 +23,6 @@ Every setting lives in `state.settings`, seeded from `DEFAULT_SETTINGS` in `back
 | `sensitiveMarkers` | `true` | Red favicon on sensitive tabs | Replace a sensitive tab's favicon with a red square. |
 | `sensitiveWindow` | `false` | Sensitive window | Keep sensitive tabs in one dedicated window. See [Sensitive tabs and Share mode](sensitive-tabs.md). |
 | `sensitiveUrls` | `[]` | Sensitive sites (URL patterns) | Regex strings; matching tabs are sensitive. |
+| `spotlightHideUrls` | `[]` | Hide from Spotlight (URL rules) | `{type, value, enabled}` rules, same format as above. Matching tabs are hidden from every Spotlight list and search; they stay in their projects. |
 
 Invalid regex patterns are dropped when saved (`cleanRegexList`).

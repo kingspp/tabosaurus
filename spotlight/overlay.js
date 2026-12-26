@@ -853,7 +853,7 @@
     if (!tabosaurusState?.tabs) return [];
     return Object.values(tabosaurusState.tabs)
       .filter(t => t.liveTabId !== null && ((t.unreadCount || 0) > 0 || t.audible) &&
-        !(tabosaurusState.shareMode?.on && t.sensitive))
+        !(tabosaurusState.shareMode?.on && t.sensitive) && !t.spotlightHidden)
       .sort((a, b) => (b.unreadCount || 0) - (a.unreadCount || 0))
       .slice(0, 8);
   }

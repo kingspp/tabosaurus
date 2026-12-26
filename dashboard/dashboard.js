@@ -1331,11 +1331,6 @@ function renderLayoutsView() {
 const CHANGELOG = globalThis.TABOSAURUS_CHANGELOG;
 
 const SETTINGS_SPEC = [
-  { group: 'Restore & resume', items: [
-    { key: 'restoreWindowLayout',  label: 'Restore window layout',       desc: 'Reopen each project with tabs back in the windows they came from.',          kind: 'toggle' },
-    { key: 'restoreWindowBounds',  label: 'Restore exact window bounds', desc: 'Place windows where they were. Off = OS positions them.',                    kind: 'toggle' },
-    { key: 'lazyRestore',          label: 'Lazy restore',                desc: 'Load tabs when first clicked. Off = open all at once.',                      kind: 'toggle' },
-  ]},
   { group: 'Tabs & routing', items: [
     { key: 'routingMode',          label: 'New-tab routing',             desc: 'Where freshly opened tabs land before you file them.',
       kind: 'seg', opts: [{ value:'inbox', label:'Inbox-first' }, { value:'project', label:'Active project' }] },
@@ -1429,6 +1424,8 @@ const RULE_TABS = [
     desc: '"Merge duplicates" also closes every tab matching an enabled rule.' },
   { key: 'sensitiveUrls',  label: 'Sensitive sites', unit: 'matching',
     desc: 'Tabs matching an enabled rule are treated as sensitive. "Mark this site sensitive" in Spotlight adds a Domain rule.' },
+  { key: 'spotlightHideUrls', label: 'Hide from Spotlight', unit: 'hidden',
+    desc: 'Tabs matching an enabled rule never appear in Spotlight search or lists. They stay in your projects.' },
 ];
 const RULE_TYPES = [
   { value: 'domain',     label: 'Domain',      ph: 'example.com (includes subdomains)' },
@@ -1506,6 +1503,8 @@ function buildRulesPanel() {
     });
     summary.textContent = spec.key === 'mergeCloseUrls'
       ? `Merge duplicates would close ${res.total} tab${res.total === 1 ? '' : 's'} matched by these rules now`
+      : spec.key === 'spotlightHideUrls'
+      ? `${res.total} tab${res.total === 1 ? '' : 's'} currently hidden from Spotlight by these rules`
       : `${res.total} tab${res.total === 1 ? '' : 's'} currently treated as sensitive by these rules`;
   });
   return card;
