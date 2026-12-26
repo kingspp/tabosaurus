@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.1
+
+- New: `spotlightHideUrls` setting (URL rules, same `{type, value, enabled}`
+  shape as `sensitiveUrls`), edited under "Hide from Spotlight" in the
+  dashboard's URL rules. Tabs matching an enabled rule are hidden from
+  Spotlight search, recents, pinned and notification lists. They stay in
+  their projects.
+- Backend: `refreshSensitive` derives `entry.spotlightHidden` from the rules,
+  like `entry.sensitive`. It is recomputed when the rules change, and
+  `updateSettings` and `sanitizeImported` clean the list.
+- Backend: `spotlight/rank.js` filters `spotlightHidden` tabs out of every
+  list, in addition to Share-mode sensitive tabs.
+- Tests: `tests/sensitive.test.js` and `tests/spotlight-rank.test.js` cover the
+  rule matching and the Spotlight filter.
+
 ## 0.4.0
 
 - New: Spotlight `/stat` command ("Open statistics") opens the dashboard on

@@ -8,9 +8,16 @@
 (function (root) {
   root.TABOSAURUS_CHANGELOG = [
     {
-      version: '0.4.0',
+      version: '0.4.1',
       date: 'Dec 2026',
       tag: 'Latest',
+      items: [
+        'New in Settings: a "Hide from Spotlight" tab under URL rules. Tabs that match a rule no longer appear in Spotlight, including search, recents, pinned, and notifications, but they stay in their projects.',
+      ],
+    },
+    {
+      version: '0.4.0',
+      date: 'Dec 2026',
       items: [
         'New in Spotlight: "/stat, Open statistics" opens the dashboard on the Statistics view.',
         'The dashboard now shows site icons from Chrome\'s local cache, so it no longer contacts websites or logs errors for sites that are offline.',
