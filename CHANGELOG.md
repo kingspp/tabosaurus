@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.4.3
+
+- Security: Spotlight on web pages runs in an isolated extension iframe
+  (`spotlight/host.js` loads `spotlight/frame.html`). Page scripts can no
+  longer read typed input, observe favicon requests, or inject key events.
+  Untrusted key events are ignored.
+- Security: project colors are validated as hex on create, recolor, import and
+  load. UIs escape colors and unread counts.
+- Security: `web_accessible_resources` is narrowed to `spotlight/frame.html`
+  with `use_dynamic_url`, so websites can no longer load the dashboard.
+- Security: `background.js` refuses messages from web-page content scripts
+  except `openSpotlight` and `getTabMarker`.
+- Security: `javascript:`, `data:`, `blob:` and `filesystem:` URLs are blocked
+  when opening or restoring tabs.
+- Changed: Geist fonts are bundled in `fonts/` (SIL OFL). No page contacts
+  Google Fonts.
+- Changed: imported backups use the same settings limits as the Settings
+  screen. Stats and per-tab runtime fields are sanitized.
+- Tests: `tests/security.test.js`, `tests/spotlight-host.test.js` and
+  `tests/no-remote-fonts.test.js` cover the hardening.
+
 ## 0.4.2
 
 - Perf: startup sync (`syncLiveTabs`, run on browser start, install/update and
