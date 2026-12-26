@@ -1,0 +1,59 @@
+name: Release
+
+# After every merge to main: fold changes/*.md into a version bump and both
+# changelogs, commit + tag it, and publish a GitHub Release with the store zip.
+# No fragments on main = no release. Pushes made with GITHUB_TOKEN don't
+# trigger workflows, so the release commit doesn't loop back here.
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main # latest main, not the triggering sha, in case a queued run is behind
+
+      - name: Apply fragments
+        id: apply
+        run: |
+          v=$(node scripts/release.mjs)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - if: steps.apply.outputs.version
+        run: npm test
+
+      - name: Commit, tag, push
+        if: steps.apply.outputs.version
+        env:
+          V: ${{ steps.apply.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A manifest.json package.json CHANGELOG.md dashboard/changelog-data.js changes
+          git commit -m "Release $V"
+          git pull --rebase origin main
+          git tag "v$V"
+          git push origin HEAD:main "v$V"
+
+      - name: GitHub Release with store zip
+        if: steps.apply.outputs.version
+        env:
+          V: ${{ steps.apply.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git archive --format=zip -o "tabosaurus-$V.zip" HEAD \
+            manifest.json background.js page-indicator.js LICENSE \
+            dashboard sidebar spotlight share icons fonts
+          awk -v h="## $V" '$0==h{f=1;next} /^## /{f=0} f' CHANGELOG.md > notes.md
+          gh release create "v$V" "tabosaurus-$V.zip" --title "v$V" --notes-file notes.md
