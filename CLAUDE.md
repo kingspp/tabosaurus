@@ -25,6 +25,6 @@ Project-specific guidance for Claude working in this repo. Read [`AGENTS.md`](AG
 
 If you add or change a message handler or any state-mutating logic in `background.js`, add or extend a test under `tests/` and run `npm test` until green. The harness drives the real `background.js` against a fake Chrome API — see [`tests/README.md`](tests/README.md). When fixing a bug, write the failing test first. Make sure the test would actually fail if the code were broken.
 
-## Legacy files
+## Where things go
 
-The parent folder holds a superseded "Quick Tab Manager" prototype (`popup.*`, root `manifest.json`, root `README.md`, `yatm_v1.0.zip`). Ignore them; deletion is recommended (confirm with the owner first). Keep `tab-manager-design-brief.md`.
+See the repo layout table in [`AGENTS.md`](AGENTS.md#repo-layout). Project skills live in `.claude/skills/<name>/SKILL.md`; design specs in `docs/specs/`.
