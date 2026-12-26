@@ -6,7 +6,7 @@
 
 ![Tabosaurus Spotlight: one search over open tabs, saved tabs, bookmarks, and history](docs/images/landing-hero.png)
 
-Tabosaurus is an open-source Chrome extension 🙂 that manages the tabs you actually have open. The unit of organization is a **Project**, an initiative like "Kafka migration" that spans a notebook, a pull request, a cloud console, and a doc. It isn't a bookmark manager or a session archive: tabs you keep returning to are saved, and one-off browsing is discarded.
+Tabosaurus is an open-source Chrome extension 🙂 that manages the tabs you actually have open. Vertical tabs sit in a side panel, grouped by Project, so the tab strip stops eating your screen. The unit of organization is a **Project**, an initiative like "Kafka migration" that spans a notebook, a pull request, a cloud console, and a doc. It isn't a bookmark manager or a session archive: tabs you keep returning to are saved, and one-off browsing is discarded.
 
 ## Features
 
@@ -16,15 +16,16 @@ Press **Ctrl+Shift+K** (**⌘⇧K** on Mac) on any page. One search covers four 
 
 - Each word matches separately: `kafka jira` finds Jira tabs in your Kafka project.
 - Tabs from the project you're in rank first.
-- Type `/` for commands: merge duplicates, switch project, start Share mode, and more.
+- Type `/` for commands: `/merge`, `/sensitive`, `/organize`, `/stat`, switch project, start Share mode, and more.
 - Optional numbered jumps: press 1–5 to open a result.
 
 ![Spotlight design](docs/images/design-spotlight.png)
 
 ### The dashboard: cleanup at scale
 
-Review the Inbox, multi-select to move or close tabs, merge duplicates (including near-duplicates that differ only by `#anchor` or a trailing slash), and merge windows. Group tabs by name, kind, domain, date, window, or how often you open them.
+Review the Inbox, multi-select to move a pile of tabs into a Project in one go, and open Saved to select stale tabs and close the ones you haven't touched in months. Merge duplicates (including near-duplicates that differ only by `#anchor` or a trailing slash) and merge windows. Group tabs by name, kind, domain, date, window, or how often you open them.
 
+- **`/merge` in Spotlight:** duplicates collapse to one tab each, and the tab you're looking at is never closed. Save URL patterns as regexes (for example `github\.com/.+/issues`) and every matching tab closes on the next merge too.
 - **Park a project:** close only that project's tabs, keeping its window layout.
 - **Close everything safely:** snapshot every window, close all tabs, and reopen them intact later.
 - Restores are light on memory: background tabs stay unloaded until you click them.
@@ -48,7 +49,7 @@ Mark a Project or a site as sensitive and its tabs get a red favicon. Turn on th
 
 ![More features](docs/images/landing-more.png)
 
-The defaults are opinionated, and most of them are toggles in Settings. See the [settings reference](docs/settings.md).
+A small on-page **project pill** shows which Project the current tab belongs to. The defaults are opinionated, and most of them are toggles in Settings. See the [settings reference](docs/settings.md).
 
 ## Install
 
