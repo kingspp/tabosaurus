@@ -9,6 +9,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { boot, send, getState, fire } from './chrome-mock.js';
+import { entry, state } from './fixtures.js';
 
 test('fresh install creates the Inbox project and no tabs', async () => {
   const mock = await boot();
@@ -219,4 +220,82 @@ test('an opener tab id with no tracked entry falls back to existing routing', as
   const s = await getState(mock);
   const e = Object.values(s.tabs)[0];
   assert.equal(e.projectId, 'inbox', 'untracked opener → routing-based default');
+});
+
+// ─── urlStats pruning ─────────────────────────────────────────────────────────
+
+const DAY = 86_400_000;
+const OLD = Date.now() - 400 * DAY;
+const stat = (count, lastOpenedAt) => ({ count, lastOpenedAt });
+
+test('load prunes a stale below-threshold urlStats key', async () => {
+  const mock = await boot({ fixture: state({ urlStats: { 'https://old.com/a': stat(1, OLD) } }) });
+  assert.equal((await getState(mock)).urlStats['https://old.com/a'], undefined);
+});
+
+test('load keeps a stale urlStats key at or above keepThreshold', async () => {
+  const mock = await boot({ fixture: state({ urlStats: { 'https://old.com/a': stat(3, OLD) } }) });
+  assert.equal((await getState(mock)).urlStats['https://old.com/a'].count, 3);
+});
+
+test('load keeps a recent below-threshold urlStats key', async () => {
+  const mock = await boot({ fixture: state({ urlStats: { 'https://new.com/a': stat(1, Date.now() - DAY) } }) });
+  assert.equal((await getState(mock)).urlStats['https://new.com/a'].count, 1);
+});
+
+test('load keeps a stale below-threshold key whose URL belongs to an existing closed entry', async () => {
+  const mock = await boot({ fixture: state({
+    tabs: [entry({ id: 's1', url: 'https://saved.com/p/', kept: true })],
+    urlStats: { 'https://saved.com/p': stat(1, OLD) },
+  }) });
+  assert.equal((await getState(mock)).urlStats['https://saved.com/p'].count, 1);
+});
+
+test('urlStatsRetentionDays 0 disables pruning', async () => {
+  const mock = await boot({ fixture: state({
+    settings: { urlStatsRetentionDays: 0 },
+    urlStats: { 'https://old.com/a': stat(1, OLD) },
+  }) });
+  assert.equal((await getState(mock)).urlStats['https://old.com/a'].count, 1);
+});
+
+test('pruning keeps the history-vs-saved rule: an old frequent URL is still kept after reopen+close', async () => {
+  const mock = await boot({ fixture: state({ urlStats: { 'https://a.com/x': stat(3, OLD) } }) });
+  await fire(mock, 'onCreated', { id: 1, windowId: 1, url: 'https://a.com/x', title: 'A' });
+  await fire(mock, 'onRemoved', 1);
+  const s = await getState(mock);
+  assert.equal(Object.values(s.tabs).length, 1, 'kept, not discarded');
+  assert.equal(s.urlStats['https://a.com/x'].count, 4);
+});
+
+// ─── commitSave failure handling ──────────────────────────────────────────────
+
+test('a rejected write prunes low-count urlStats regardless of age, then retries and persists', async () => {
+  const recent = Date.now() - DAY;
+  const mock = await boot({ fixture: state({
+    tabs: [entry({ id: 's1', url: 'https://saved.com/p', kept: true })],
+    urlStats: {
+      'https://low.com/a': stat(1, recent),
+      'https://high.com/a': stat(5, recent),
+      'https://saved.com/p': stat(1, recent),
+    },
+  }) });
+  mock.failNextSets = 1;
+  await send(mock, { type: 'createProject', name: 'Work' });
+  const persisted = mock.store.tabosaurusState;
+  assert.equal(persisted.urlStats['https://low.com/a'], undefined);
+  assert.equal(persisted.urlStats['https://high.com/a'].count, 5);
+  assert.equal(persisted.urlStats['https://saved.com/p'].count, 1);
+  assert.ok(Object.values(persisted.projects).some(p => p.name === 'Work'), 'the mutation itself persisted');
+});
+
+test('two rejected writes do not throw and later messages still work', async () => {
+  const mock = await boot();
+  mock.failNextSets = 2;
+  const origError = console.error; console.error = () => {};
+  try { await send(mock, { type: 'createProject', name: 'A' }); } finally { console.error = origError; }
+  assert.equal(mock.failNextSets, 0);
+  await send(mock, { type: 'createProject', name: 'B' });
+  const names = Object.values(mock.store.tabosaurusState.projects).map(p => p.name);
+  assert.ok(names.includes('A') && names.includes('B'), 'later write persists everything');
 });
