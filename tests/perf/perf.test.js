@@ -9,7 +9,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
-import { boot, send } from '../chrome-mock.js';
+import { boot, send, fire } from '../chrome-mock.js';
 import { genState } from './bench-state.js';
 
 await import('../../spotlight/rank.js');
@@ -88,4 +88,28 @@ test('hot read paths scale roughly linearly (not O(n^2))', async () => {
     rankRatio < 8,
     `spotlight ranking grew ${rankRatio.toFixed(1)}x from 1k→4k tabs (×4 size); >8x suggests super-linear scaling`,
   );
+});
+
+test('startup sync (syncLiveTabs) scales roughly linearly', async () => {
+  // Fresh boot per sample: sync mutates state. `newIds` simulates a browser
+  // restart, where Chrome hands out tab ids the saved entries have never seen.
+  const timeStartup = async (tabs, newIds) => {
+    let best = Infinity;
+    for (let i = 0; i < 3; i++) {
+      const { fixture, liveTabs } = genState({ tabs });
+      const live = newIds ? liveTabs.map(t => ({ ...t, id: t.id + 100000 })) : liveTabs;
+      const mock = await boot({ fixture, liveTabs: live });
+      const t0 = performance.now();
+      await fire(mock, 'onStartup');
+      best = Math.min(best, performance.now() - t0);
+    }
+    return best;
+  };
+  for (const newIds of [false, true]) {
+    const ratio = (await timeStartup(4000, newIds)) / Math.max(await timeStartup(1000, newIds), 0.05);
+    assert.ok(
+      ratio < 8,
+      `onStartup sync (${newIds ? 'new' : 'stable'} tab ids) grew ${ratio.toFixed(1)}x from 1k→4k tabs (×4 size); >8x suggests super-linear scaling`,
+    );
+  }
 });

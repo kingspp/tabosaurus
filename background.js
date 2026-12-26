@@ -774,13 +774,12 @@ function isExtensionUrl(url) {
 // page coming back, not a new one — reattaching to it (instead of creating a
 // second entry) is what keeps an open tab and its saved record as one row
 // instead of two. Picks the most recently active match if more than one.
-function findReusableEntryByUrl(url) {
+function findReusableEntryByUrl(url, closedByUrl) {
   const k = normUrl(url);
   if (!k) return null;
   let best = null;
-  for (const t of Object.values(state.tabs)) {
-    if (t.liveTabId !== null) continue;
-    if (normUrl(t.url) !== k) continue;
+  for (const t of closedByUrl ? (closedByUrl.get(k) || []) : Object.values(state.tabs)) {
+    if (!closedByUrl && (t.liveTabId !== null || normUrl(t.url) !== k)) continue;
     const at = t.lastActiveAt || t.addedAt || 0;
     if (!best || at > (best.lastActiveAt || best.addedAt || 0)) best = t;
   }
@@ -792,9 +791,14 @@ function findReusableEntryByUrl(url) {
 // on sync so stale duplicates (e.g. ones left over from before entry-reuse
 // existed) disappear on the next reload instead of needing a manual merge.
 // Never touches a Chrome tab: everything deleted here is already closed.
-function absorbDuplicateEntries(liveEntry) {
+function absorbDuplicateEntries(liveEntry, closedByUrl) {
   const k = normUrl(liveEntry.url);
   if (!k) return;
+  if (closedByUrl) {
+    for (const t of closedByUrl.get(k) || []) if (t.id !== liveEntry.id) delete state.tabs[t.id];
+    closedByUrl.delete(k);
+    return;
+  }
   for (const t of Object.values(state.tabs)) {
     if (t.id === liveEntry.id || t.liveTabId !== null) continue;
     if (normUrl(t.url) !== k) continue;
@@ -819,9 +823,26 @@ function dedupeClosedEntry(entry) {
   for (let i = 1; i < dupes.length; i++) delete state.tabs[dupes[i].id];
 }
 
-function createTabEntry({ url, title, favIconUrl, liveTabId, liveWindowId, projectId }) {
-  const reused = findReusableEntryByUrl(url);
+// normUrl → closed entries (state order), so sync can match by URL in O(1).
+function indexClosedByUrl() {
+  const idx = new Map();
+  for (const t of Object.values(state.tabs)) {
+    if (t.liveTabId !== null) continue;
+    const k = normUrl(t.url);
+    if (!k) continue;
+    if (!idx.has(k)) idx.set(k, []);
+    idx.get(k).push(t);
+  }
+  return idx;
+}
+
+function createTabEntry({ url, title, favIconUrl, liveTabId, liveWindowId, projectId, closedByUrl }) {
+  const reused = findReusableEntryByUrl(url, closedByUrl);
   if (reused) {
+    if (closedByUrl) {
+      const list = closedByUrl.get(normUrl(url));
+      list.splice(list.indexOf(reused), 1);
+    }
     reused.liveTabId    = liveTabId    ?? null;
     reused.liveWindowId = liveWindowId ?? null;
     if (title)      reused.title      = title;
@@ -882,15 +903,22 @@ async function syncLiveTabs() {
     }
   }
 
+  // Indexes built once so the loop below is linear, not a scan per tab
+  const byLiveId = new Map();
+  for (const e of Object.values(state.tabs)) {
+    if (e.liveTabId !== null && !byLiveId.has(e.liveTabId)) byLiveId.set(e.liveTabId, e);
+  }
+  const closedByUrl = indexClosedByUrl();
+
   // Register tabs we don't know about yet
   for (const ct of chromeTabs) {
     if (isExtensionUrl(ct.url)) continue;
-    const existing = findEntryByLiveId(ct.id);
+    const existing = byLiveId.get(ct.id);
     if (!existing) {
       createTabEntry({
         url: ct.url, title: ct.title, favIconUrl: ct.favIconUrl,
         liveTabId: ct.id, liveWindowId: ct.windowId,
-        projectId: 'inbox',
+        projectId: 'inbox', closedByUrl,
       });
     } else {
       existing.liveWindowId = ct.windowId;
@@ -900,7 +928,7 @@ async function syncLiveTabs() {
       const c = tabColors(existing.url, existing.title);
       existing.letter = c.letter; existing.cb = c.cb; existing.cf = c.cf;
       refreshNotification(existing, ct.audible);
-      absorbDuplicateEntries(existing);
+      absorbDuplicateEntries(existing, closedByUrl);
     }
   }
   recomputeSensitive();

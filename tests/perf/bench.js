@@ -12,6 +12,7 @@
 //   - mergeDuplicates    (O(n) group + delete + persist)   [mutating: fresh boot/run]
 //   - assignTabs         (bulk reassign every tab)          [mutating: fresh boot/run]
 //   - onCreated          (per-event routing of a new tab)   [mutating: fresh boot/run]
+//   - startupSync        (onStartup → syncLiveTabs, new tab ids)  [mutating: fresh boot/run]
 //   - storage footprint  (bytes of persisted state — quota signal)
 //   - heap delta         (process RSS growth holding state)
 //
@@ -19,7 +20,7 @@
 // constraint: this is just a Node script.
 
 import { performance } from 'node:perf_hooks';
-import { boot, send } from '../chrome-mock.js';
+import { boot, send, fire } from '../chrome-mock.js';
 import { genState, storageBytes } from './bench-state.js';
 
 // Spotlight's per-keystroke ranking is pure (rank.js); importing it populates
@@ -50,6 +51,7 @@ const BUDGETS = {
   mergeDuplicates_ms: 600,
   assignTabs_ms: 300,
   onCreated_ms: 60,
+  startupSync_ms: 1500,
   spotlightQuery_ms: 60,   // per-keystroke ranking must feel instant
   storage_mb: 30,
   // Max allowed SIZE-NORMALIZED growth (timeRatio / tabCountRatio) between the
@@ -134,6 +136,17 @@ async function runSize(tabs) {
     },
     MUT_ITERS);
 
+  // Startup sync after a browser restart: Chrome hands out new tab ids, so
+  // every open tab goes through the reuse-by-URL path.
+  const startupSync = await timeFreshBoot(
+    () => {
+      const g = genState({ tabs, projects: 12, liveFraction: 0.4, dupFraction: 0.25 });
+      g.liveTabs = g.liveTabs.map(t => ({ ...t, id: t.id + 100000 }));
+      return g;
+    },
+    (m) => fire(m, 'onStartup'),
+    MUT_ITERS);
+
   // Footprint + memory.
   const bytes = storageBytes(fixture);
   global.gc?.();
@@ -151,6 +164,7 @@ async function runSize(tabs) {
     mergeDuplicates: merge,
     assignTabs: assign,
     onCreated,
+    startupSync,
     storageBytes: bytes,
     rssDeltaBytes: Math.max(0, rssAfter - rssBefore),
   };
@@ -171,6 +185,7 @@ function printTable(rows) {
     ['merge p50', (r) => ms(r.mergeDuplicates.median)],
     ['assign p50', (r) => ms(r.assignTabs.median)],
     ['onCreated p50', (r) => ms(r.onCreated.median)],
+    ['startup p50', (r) => ms(r.startupSync.median)],
     ['storage', (r) => mb(r.storageBytes)],
     ['rssΔ', (r) => mb(r.rssDeltaBytes)],
   ];
@@ -190,7 +205,7 @@ function scalingReport(rows) {
   const a = rows[rows.length - 2];
   const b = rows[rows.length - 1];
   const ratio = b.tabs / a.tabs;
-  const ops = ['getState', 'getDuplicateCount', 'spotlightQuery', 'mergeDuplicates', 'assignTabs'];
+  const ops = ['getState', 'getDuplicateCount', 'spotlightQuery', 'mergeDuplicates', 'assignTabs', 'startupSync'];
   return ops.map((op) => {
     const grow = (b[op].median || 1e-6) / (a[op].median || 1e-6);
     return { op, from: a.tabs, to: b.tabs, sizeRatio: ratio, timeRatio: grow, normalized: grow / ratio };
@@ -209,7 +224,8 @@ function checkBudgets(rows, scaling) {
   chk('mergeDuplicates p95', last.mergeDuplicates.p95, BUDGETS.mergeDuplicates_ms, 'ms');
   chk('assignTabs p95', last.assignTabs.p95, BUDGETS.assignTabs_ms, 'ms');
   chk('onCreated p95', last.onCreated.p95, BUDGETS.onCreated_ms, 'ms');
-  chk('storage', last.storageBytes, BUDGETS.storage_mb * 1048576, 'mb');
+  chk('startupSync p95', last.startupSync.p95, BUDGETS.startupSync_ms, 'ms');
+chk('storage', last.storageBytes, BUDGETS.storage_mb * 1048576, 'mb');
   for (const s of scaling) {
     if (s.normalized > BUDGETS.maxScalingNorm) {
       fails.push(`${s.op} scaled ${s.timeRatio.toFixed(2)}x when tabs went ${s.from}→${s.to} (×${s.sizeRatio}); size-normalized ${s.normalized.toFixed(2)} > budget ${BUDGETS.maxScalingNorm} — possible super-linear regression`);
