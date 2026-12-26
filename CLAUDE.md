@@ -11,6 +11,7 @@ Project-specific guidance for Claude working in this repo. Read [`AGENTS.md`](AG
 - No build step, no runtime dependencies, vanilla JS.
 - Load in Chrome: `chrome://extensions` → Developer mode → Load unpacked → `tabosaurus/`; reload (↻) after edits.
 - Test: `cd tabosaurus && npm test` (= `node --test`, Node 18+, no install needed).
+- Release: write `## Unreleased` notes in both changelogs, then `python3 manage.py release` (see docs/development.md).
 
 ## Non-negotiables
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Tooling: `manage.py` (Python 3, stdlib only, dev-only) runs tests and cuts
+  releases deterministically: it bumps versions, stamps both changelogs from
+  their Unreleased sections, commits, tags `vX.Y.Z`, and builds the store zip
+  from the tag. `/release` now drives it.
+
 ## 0.4.4
 
 - New: `starPrompt` setting (default `true`). This is a deliberate,
