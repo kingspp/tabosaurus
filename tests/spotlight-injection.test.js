@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { boot } from './chrome-mock.js';
 import { entry, state } from './fixtures.js';
 
-test('open-spotlight injects rank.js before overlay.js into the active tab', async () => {
+test('open-spotlight injects only spotlight/host.js into the active tab', async () => {
   const mock = await boot({
     fixture: state({ tabs: [entry({ id: 't1' })] }),
     liveTabs: [{ id: 1, windowId: 1, url: 'https://example.com/' }],
@@ -20,8 +20,8 @@ test('open-spotlight injects rank.js before overlay.js into the active tab', asy
   assert.equal(mock.calls.executeScript.length, 1, 'injected exactly once');
   assert.deepEqual(
     mock.calls.executeScript[0].files,
-    ['spotlight/rank.js', 'spotlight/overlay.js'],
-    'rank.js must be injected before overlay.js',
+    ['spotlight/host.js'],
+    'only host.js is injected (it loads the frame)',
   );
 });
 

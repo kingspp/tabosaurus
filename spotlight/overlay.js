@@ -4,6 +4,8 @@
 
   // ── Toggle ────────────────────────────────────────────────────────────────────
   const OVERLAY_ID = '__tabosaurus_spotlight__';
+  // Framed: running inside spotlight/frame.html (host.js owns the iframe, dim and blur).
+  const framed = window.top !== window;
   const existing = document.getElementById(OVERLAY_ID);
   if (existing) { existing.remove(); return; }
 
@@ -60,9 +62,9 @@
     alignItems:           'flex-start',
     justifyContent:       'center',
     paddingTop:           '14vh',
-    background:           'rgba(0,0,0,0.45)',
-    backdropFilter:       'blur(6px)',
-    WebkitBackdropFilter: 'blur(6px)',
+    background:           framed ? 'transparent' : 'rgba(0,0,0,0.45)',
+    backdropFilter:       framed ? 'none' : 'blur(6px)',
+    WebkitBackdropFilter: framed ? 'none' : 'blur(6px)',
   });
 
   const root = host.attachShadow({ mode: 'closed' });
@@ -70,7 +72,6 @@
   // ── CSS ───────────────────────────────────────────────────────────────────────
   const styleEl = document.createElement('style');
   styleEl.textContent = `
-    @import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap');
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     :host {
@@ -393,6 +394,7 @@
     }
     clearTimeout(historyDebounce);
     host.remove();
+    if (framed) parent.postMessage({ type: 'tabosaurus:close' }, '*');
   }
 
   function enterSubMode(label, onConfirm) {
@@ -814,7 +816,7 @@
       const meta = document.createElement('div');
       meta.className = 'tab-meta';
       meta.innerHTML = `
-        ${proj ? `<div class="proj-tag"><span class="proj-dot" style="background:${proj.color}"></span>${esc(proj.name)}</div>` : ''}
+        ${proj ? `<div class="proj-tag"><span class="proj-dot" style="background:${esc(proj.color)}"></span>${esc(proj.name)}</div>` : ''}
         <div class="state-tag" style="color:${isLive ? '#5ed0a4' : '#7a7b82'}">
           <span class="state-dot" style="background:${isLive ? '#3ac08a' : '#5a5b62'}"></span>
           ${isLive ? 'Open' : 'Saved'}
@@ -860,7 +862,7 @@
 
   function notifIndicator(tab) {
     if ((tab.unreadCount || 0) > 0) {
-      return `<span class="notif-badge">${tab.unreadCount > 99 ? '99+' : tab.unreadCount}</span>`;
+      return `<span class="notif-badge">${Number(tab.unreadCount) > 99 ? '99+' : Number(tab.unreadCount)}</span>`;
     }
     return `<span class="notif-audio" title="Playing audio">♪</span>`;
   }
@@ -886,7 +888,7 @@
       const meta = document.createElement('div');
       meta.className = 'tab-meta';
       meta.innerHTML = `
-        ${proj ? `<div class="proj-tag"><span class="proj-dot" style="background:${proj.color}"></span>${esc(proj.name)}</div>` : ''}
+        ${proj ? `<div class="proj-tag"><span class="proj-dot" style="background:${esc(proj.color)}"></span>${esc(proj.name)}</div>` : ''}
         ${notifIndicator(tab)}`;
       const closeBtn = document.createElement('button');
       closeBtn.className = 'tab-close';
@@ -921,7 +923,7 @@
       const meta = document.createElement('div');
       meta.className = 'tab-meta';
       meta.innerHTML = `
-        ${proj ? `<div class="proj-tag"><span class="proj-dot" style="background:${proj.color}"></span>${esc(proj.name)}</div>` : ''}
+        ${proj ? `<div class="proj-tag"><span class="proj-dot" style="background:${esc(proj.color)}"></span>${esc(proj.name)}</div>` : ''}
         <div class="state-tag" style="color:${isLive ? '#5ed0a4' : '#7a7b82'}">
           <span class="state-dot" style="background:${isLive ? '#3ac08a' : '#5a5b62'}"></span>
           ${isLive ? 'Open' : 'Saved'}
@@ -1332,7 +1334,7 @@
         break;
       }
       case 'toggleSensitiveSite': {
-        const r = await sendMsg({ type: 'toggleSensitiveSite', url: location.href });
+        const r = await sendMsg(framed ? { type: 'toggleSensitiveSite' } : { type: 'toggleSensitiveSite', url: location.href });
         flash(r?.ok ? (r.added ? 'Marked sensitive' : 'Unmarked') : 'Not available on this page');
         break;
       }
@@ -1385,6 +1387,7 @@
         ['keydown', 'keyup', 'keypress'].forEach(t => window.removeEventListener(t, trapKeys, true));
         return;
       }
+      if (!e.isTrusted) return; // page scripts must not drive Spotlight with synthetic events
       e.stopImmediatePropagation();
       if (e.type !== 'keydown') return;
       if (root.activeElement !== input) input.focus();

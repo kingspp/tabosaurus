@@ -9,6 +9,9 @@ const PROJECT_COLORS = [
   '#c4a0f5','#6fb6ee','#f4a36a','#60c8b8',
 ];
 
+const isColor = c => typeof c === 'string' && /^#[0-9a-f]{3,8}$/i.test(c);
+const isOpenableUrl = u => { try { return !['javascript:', 'data:', 'blob:', 'filesystem:', 'vbscript:'].includes(new URL(u).protocol); } catch { return false; } };
+
 const TAB_PALETTE = [
   { cb: 'rgba(224,85,111,0.18)',   cf: '#ec7d90' },
   { cb: 'rgba(224,145,58,0.18)',   cf: '#e6a85e' },
@@ -83,6 +86,23 @@ function cleanRules(list) {
   return (Array.isArray(list) ? list : []).map(toRule).filter(r => r && typeof r === 'object')
     .map(r => ({ type: r.type, value: String(r.value ?? '').trim(), enabled: r.enabled !== false }))
     .filter(r => r.value && RULE_TYPES.includes(r.type) && ruleTest(r));
+}
+
+// Returns a normalized copy of a (partial) settings object — only keys present are touched.
+function normalizeSettings(obj) {
+  const out = { ...obj };
+  if ('keepThreshold' in out) {
+    const n = Math.round(Number(out.keepThreshold));
+    out.keepThreshold = Number.isFinite(n) ? Math.min(20, Math.max(1, n)) : DEFAULT_SETTINGS.keepThreshold;
+  }
+  if ('spotlightResultLimit' in out) {
+    const n = Math.round(Number(out.spotlightResultLimit));
+    out.spotlightResultLimit = Number.isFinite(n) ? Math.min(50, Math.max(1, n)) : DEFAULT_SETTINGS.spotlightResultLimit;
+  }
+  if ('mergeCloseUrls' in out) out.mergeCloseUrls = cleanRules(out.mergeCloseUrls);
+  if ('sensitiveUrls'  in out) out.sensitiveUrls  = cleanRules(out.sensitiveUrls);
+  if ('spotlightHideUrls' in out) out.spotlightHideUrls = cleanRules(out.spotlightHideUrls);
+  return out;
 }
 
 // Which tracked entries a merge would close/remove: rule matches plus duplicate extras.
@@ -165,10 +185,8 @@ async function loadState() {
       state.projects['inbox'] = makeInbox();
       state.projectOrder = ['inbox', ...(state.projectOrder || []).filter(id => id !== 'inbox')];
     }
-    state.settings = { ...DEFAULT_SETTINGS, ...(state.settings || {}) };
-    state.settings.mergeCloseUrls = cleanRules(state.settings.mergeCloseUrls);
-    state.settings.sensitiveUrls  = cleanRules(state.settings.sensitiveUrls);
-    state.settings.spotlightHideUrls = cleanRules(state.settings.spotlightHideUrls);
+    state.settings = normalizeSettings({ ...DEFAULT_SETTINGS, ...(state.settings || {}) });
+    fixProjectColors(state.projects);
     state.windowLayouts = state.windowLayouts || {};
     state.viewedProjectId = state.viewedProjectId || 'inbox';
     state.stats = state.stats || { totalMerged: 0, mergeEvents: [] };
@@ -276,18 +294,28 @@ function extractImportedState(payload) {
   return s;
 }
 
+// Reset any project color that isn't a hex string (colors are interpolated into HTML/CSS by the UIs).
+function fixProjectColors(projects) {
+  let i = 0;
+  for (const p of Object.values(projects)) {
+    if (p && !isColor(p.color)) p.color = p.id === 'inbox' ? '#8b8d98' : PROJECT_COLORS[i++ % PROJECT_COLORS.length];
+  }
+}
+
 // Normalize imported state into a complete, internally-consistent shape:
 // guarantee Inbox, fill defaults, and detach live-tab links (the Chrome tab ids
 // belonged to another session and mean nothing here).
 function sanitizeImported(s) {
-  const projects = { ...(s.projects || {}) };
+  const projects = Object.fromEntries(Object.entries(s.projects || {}).map(([k, p]) => [k, { ...p }]));
+  fixProjectColors(projects);
   let projectOrder = Array.isArray(s.projectOrder) ? s.projectOrder.filter(id => projects[id]) : Object.keys(projects);
   if (!projects['inbox']) projects['inbox'] = makeInbox();
   if (!projectOrder.includes('inbox')) projectOrder = ['inbox', ...projectOrder];
 
   const tabs = {};
   for (const [id, t] of Object.entries(s.tabs || {})) {
-    tabs[id] = { ...t, liveTabId: null, liveWindowId: null };
+    tabs[id] = { ...t, liveTabId: null, liveWindowId: null, unreadCount: 0, audible: false };
+    if (!TAB_PALETTE.some(c => c.cb === t.cb && c.cf === t.cf)) Object.assign(tabs[id], tabColors(t.url, t.title));
   }
 
   return {
@@ -296,8 +324,13 @@ function sanitizeImported(s) {
     tabs,
     windowLayouts: s.windowLayouts || {},
     viewedProjectId: projects[s.viewedProjectId] ? s.viewedProjectId : 'inbox',
-    settings: (() => { const o = { ...DEFAULT_SETTINGS, ...(s.settings || {}) }; o.mergeCloseUrls = cleanRules(o.mergeCloseUrls); o.sensitiveUrls = cleanRules(o.sensitiveUrls); o.spotlightHideUrls = cleanRules(o.spotlightHideUrls); return o; })(),
-    stats: s.stats || { totalMerged: 0, mergeEvents: [] },
+    settings: normalizeSettings({ ...DEFAULT_SETTINGS, ...(s.settings || {}) }),
+    stats: {
+      totalMerged: Number.isFinite(Number(s.stats?.totalMerged)) && Number(s.stats.totalMerged) >= 0 ? Number(s.stats.totalMerged) : 0,
+      mergeEvents: (Array.isArray(s.stats?.mergeEvents) ? s.stats.mergeEvents : [])
+        .filter(e => e && Number.isFinite(e.at) && Number.isFinite(e.count))
+        .map(e => ({ at: Number(e.at), count: Number(e.count) })).slice(-365),
+    },
     urlStats: s.urlStats || {},
     migratedHistorySplit: true,
     routingDefaultV2: true,
@@ -1183,9 +1216,8 @@ async function openSpotlight() {
     if (activeTab && !isRestrictedUrl(activeTab.url)) {
       await chrome.scripting.executeScript({
         target: { tabId: activeTab.id },
-        // rank.js must load first — it defines TabosaurusRank, which overlay.js
-        // uses for ranking. Both run in the same isolated world.
-        files:  ['spotlight/rank.js', 'spotlight/overlay.js'],
+        // host.js mounts the extension-page iframe (spotlight/frame.html) that holds rank.js + overlay.js.
+        files:  ['spotlight/host.js'],
       });
       injected = true;
     }
@@ -1234,6 +1266,14 @@ async function openDashboard(view) {
 // ─── Message handler ──────────────────────────────────────────────────────────
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  // Content scripts (web pages' isolated worlds) may only open Spotlight and read their marker.
+  // Scheme, not full origin: the Spotlight frame may load under a use_dynamic_url id. Other
+  // extensions can't reach onMessage, and content scripts never run on extension pages.
+  const fromExtensionPage = typeof sender?.url === 'string' && sender.url.startsWith('chrome-extension://');
+  if (!fromExtensionPage && !['openSpotlight', 'getTabMarker'].includes(msg?.type)) {
+    sendResponse({ ok: false, error: 'forbidden' });
+    return false;
+  }
   (async () => {
     if (!state) await loadState();
 
@@ -1260,6 +1300,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
       case 'openUrl': {
         if (state.shareMode.on && sensitiveUrlFilter()(msg.url)) { sendResponse(HIDDEN); break; }
+        if (!isOpenableUrl(msg.url)) { sendResponse({ ok: false, error: 'Blocked URL' }); break; }
         await chrome.tabs.create({ url: msg.url });
         sendResponse({ ok: true });
         break;
@@ -1387,7 +1428,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const colorIdx = state.projectOrder.filter(p => p !== 'inbox').length % PROJECT_COLORS.length;
         state.projects[id] = {
           id, name: name.trim(),
-          color: color || PROJECT_COLORS[colorIdx],
+          color: isColor(color) ? color : PROJECT_COLORS[colorIdx],
           createdAt: Date.now(), lastActiveAt: Date.now(),
         };
         state.projectOrder.push(id);
@@ -1405,6 +1446,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
       case 'recolorProject': {
         const { projectId, color } = msg;
+        if (!isColor(color)) { sendResponse({ ok: false, error: 'Invalid color' }); break; }
         if (state.projects[projectId]) { state.projects[projectId].color = color; await commitSave(); }
         sendResponse({ ok: true });
         break;
@@ -1470,7 +1512,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
       case 'toggleSensitiveSite': {
         let u = null;
-        try { u = new URL(msg.url); } catch {}
+        try { u = new URL(msg.url ?? sender.tab?.url); } catch {}
         if (!u || (u.protocol !== 'http:' && u.protocol !== 'https:')) {
           sendResponse({ ok: false, error: 'Only http(s) pages can be marked sensitive' });
           break;
@@ -1516,6 +1558,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             entry.liveTabId = null; entry.liveWindowId = null;
           }
         }
+        if (!isOpenableUrl(entry.url)) { sendResponse({ ok: false, error: 'Blocked URL' }); break; }
         // Open fresh — stamp start time to measure restore load
         const restoreStart = Date.now();
         const newTab = await chrome.tabs.create({ url: entry.url });
@@ -1582,7 +1625,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       // ── Window management ─────────────────────────────────────────────────
       case 'openSideBySide': {
         const { tabEntryIds } = msg;
-        const entries = tabEntryIds.map(id => state.tabs[id]).filter(Boolean).slice(0, 6);
+        const entries = tabEntryIds.map(id => state.tabs[id]).filter(t => t && isOpenableUrl(t.url)).slice(0, 6);
         if (entries.length < 2) { sendResponse({ ok: false, error: 'Need ≥ 2 tabs' }); break; }
         const half = Math.round(1920 / 2);
         const h    = 1080 - 90;
@@ -1692,19 +1735,20 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           sendResponse(HIDDEN);
           break;
         }
-        const projectTabs  = Object.values(state.tabs).filter(t => t.projectId === projectId && t.liveTabId === null);
+        const projectTabs  = Object.values(state.tabs).filter(t => t.projectId === projectId && t.liveTabId === null && isOpenableUrl(t.url));
         if (!projectTabs.length) { sendResponse({ ok: true, note: 'No closed tabs to restore' }); break; }
 
         const restoreStart = Date.now();
         const layout = state.windowLayouts[projectId];
         if (layout?.windows?.length && state.settings.restoreWindowLayout) {
           for (const win of layout.windows) {
-            const urls = win.tabIds.map(id => state.tabs[id]?.url).filter(Boolean);
+            const ids  = win.tabIds.filter(id => state.tabs[id]?.url && isOpenableUrl(state.tabs[id].url));
+            const urls = ids.map(id => state.tabs[id].url);
             if (!urls.length) continue;
             const bounds = state.settings.restoreWindowBounds && win.bounds ? win.bounds : {};
             const newWin = await chrome.windows.create({ url: urls, ...bounds });
             newWin.tabs?.forEach((ct, i) => {
-              const entryId = win.tabIds[i];
+              const entryId = ids[i];
               if (state.tabs[entryId]) {
                 state.tabs[entryId].liveTabId    = ct.id;
                 state.tabs[entryId].liveWindowId = newWin.id;
@@ -1839,18 +1883,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
       // ── Settings ──────────────────────────────────────────────────────────
       case 'updateSettings': {
-        const incoming = { ...msg.settings };
-        if ('keepThreshold' in incoming) {
-          const n = Math.round(Number(incoming.keepThreshold));
-          incoming.keepThreshold = Number.isFinite(n) ? Math.min(20, Math.max(1, n)) : DEFAULT_SETTINGS.keepThreshold;
-        }
-        if ('spotlightResultLimit' in incoming) {
-          const n = Math.round(Number(incoming.spotlightResultLimit));
-          incoming.spotlightResultLimit = Number.isFinite(n) ? Math.min(50, Math.max(1, n)) : DEFAULT_SETTINGS.spotlightResultLimit;
-        }
-        if ('mergeCloseUrls' in incoming) incoming.mergeCloseUrls = cleanRules(incoming.mergeCloseUrls);
-        if ('sensitiveUrls'  in incoming) incoming.sensitiveUrls  = cleanRules(incoming.sensitiveUrls);
-        if ('spotlightHideUrls' in incoming) incoming.spotlightHideUrls = cleanRules(incoming.spotlightHideUrls);
+        const incoming = normalizeSettings({ ...msg.settings });
         const was = state.settings;
         state.settings = { ...state.settings, ...incoming };
         const now = state.settings;
