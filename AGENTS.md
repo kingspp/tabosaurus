@@ -4,9 +4,11 @@ This file is for any agent (Opus, Sonnet, Haiku, or other) picking up work on th
 
 ## What this project is
 
-**Tabosaurus** — a local-only Manifest V3 Chrome extension that actively manages open tabs around the concept of a **Project**. It is NOT a bookmark/session-archive tool. Full design rationale: `tab-manager-design-brief.md`. Engineering map: [`docs/architecture.md`](docs/architecture.md) (plus `docs/message-api.md`, `docs/settings.md`, `docs/sensitive-tabs.md`). `README.md` is the user-facing launch page.
+**Tabosaurus** — a local-only Manifest V3 Chrome extension that actively manages open tabs around the concept of a **Project**. It is NOT a bookmark/session-archive tool. Full design rationale: `../arxiv/tab-manager-design-brief.md` (outside the repo; consult it before changing product behavior). Engineering map: [`docs/architecture.md`](docs/architecture.md) (plus `docs/message-api.md`, `docs/settings.md`, `docs/sensitive-tabs.md`). `README.md` is the user-facing launch page.
 
 The real, active codebase is this **`tabosaurus/`** folder, which is the git repository root. (The project was formerly named **`yatm`** — "yet another tab manager" — so you'll still see that name in older git history and in `.history/`. It has been fully renamed to Tabosaurus, including the `chrome.storage` key.)
+
+Who it's for: heavy multi-app days with many windows and hundreds of tabs, where the pain is context fragmentation, not raw tab count. Prioritize fast find, low-friction filing, and safe close-and-resume over archival features.
 
 ## The 60-second mental model
 
@@ -54,9 +56,22 @@ This is expected, not optional:
 
 Map of test files: `lifecycle` (tab create/close, keep-vs-discard, frequency), `duplicates` (dedupe), `projects` (CRUD + Inbox invariants), `tab-actions` (focus/close/bulk/remove), `sessions` (closeSafely + restore), `export-import` (JSON backup/restore, replace + merge), `migration-settings` (history-split migration, settings, load invariants), `sensitive` (sensitive flag, routing, merge), `share-mode` (curtain, minimize, focus guard, refusals).
 
-## Legacy files — recommend deleting
+## Repo layout
 
-This git repo is rooted at `tabosaurus/`. Its **parent folder** (outside the repo) holds an older prototype called **"Quick Tab Manager"**: `popup.html`, `popup.css`, `popup.js`, a root `manifest.json`, a root `README.md`, and `yatm_v1.0.zip`. These are **superseded** by `tabosaurus/` and are not part of the shipping extension. Agents should ignore them, and we recommend deleting them to avoid confusion (the design brief `tab-manager-design-brief.md` is worth keeping). Confirm with the owner before deleting.
+| Path | What lives there |
+|---|---|
+| `manifest.json`, `background.js`, `page-indicator.js` | Extension entry points. Chrome loads the repo root, so these stay at the top level. |
+| `dashboard/`, `sidebar/`, `spotlight/`, `share/` | UI surfaces (thin clients). |
+| `icons/`, `fonts/` | Bundled assets (no remote fonts; `tests/no-remote-fonts.test.js` guards it). |
+| `tests/` | `node --test` harness and suites; `tests/perf/` holds benchmarks. |
+| `docs/` | GitHub Pages site (`index.html`, `privacy.html`, `site.*`, `images/`; Pages serves `main:/docs`) plus the engineering docs (`*.md`). |
+| `docs/specs/` | Dated design specs (`YYYY-MM-DD-<topic>-design.md`). |
+| `store/` | Chrome Web Store listing copy and screenshots. Not shipped in the extension zip. |
+| `.claude/skills/` | Project skills (e.g. `release`). Put new project skills here as `<name>/SKILL.md`, not as zipped `.skill` files. |
+| `release/` | Web Store zips built by the release skill (gitignored). |
+| `changes/` | One release-note fragment per PR (`changes/README.md`). CI folds them into the version and changelogs after merge. |
+| `scripts/release.mjs`, `.github/workflows/` | Post-merge release automation and PR checks. |
+| `experiments/` | Local prototypes, not part of the extension. |
 
 ## Gotchas
 
